@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Check, Download, Lock, Moon, Sun, X } from 'lucide-react';
-import { AdminUser, Hymn, PageId, PortalState, ServiceRequestItem } from './types';
 import {
+  AdminUser,
+  Hymn,
+  PageId,
+  PortalState,
+  QuizAttemptRecord,
+  QuizParticipantProfile,
+  ServiceRequestItem,
+} from './types';
+import {
+  fetchQuizAttemptsFromServer,
   loadFontScale,
   loadPortalState,
   loadThemePreference,
@@ -12,10 +21,18 @@ import {
   savePortalState,
   saveThemePreference,
   pushStateToGoogleSheets,
+  submitQuizAttemptToServer,
   submitServiceRequestToSheets,
 } from './services/storageSync';
 import { getCachedAccessToken } from './services/googleAuth';
-import { appendServiceRequestToSpreadsheet } from './services/googleSheetsApi';
+import {
+  appendQuizAttemptToSpreadsheet,
+  appendServiceRequestToSpreadsheet,
+} from './services/googleSheetsApi';
+import {
+  buildQuizAttemptRecord,
+  mergeQuizAttempts,
+} from './services/quizLeaderboardHelpers';
 import {
   BottomNavigation,
   FooterBar,
@@ -102,6 +119,9 @@ export default function App() {
         const next: PortalState = {
           ...prev,
           ...data,
+          quizAttempts: data.quizAttempts
+            ? mergeQuizAttempts(prev.quizAttempts || [], data.quizAttempts)
+            : prev.quizAttempts,
           syncConfig: {
             ...prev.syncConfig,
             lastSyncedAt: new Date().toLocaleString('id-ID'),
@@ -115,6 +135,18 @@ export default function App() {
     };
 
     (async () => {
+      const serverQuizAttempts = await fetchQuizAttemptsFromServer();
+      if (!cancelled && serverQuizAttempts.length > 0) {
+        setState((prev) => {
+          const next: PortalState = {
+            ...prev,
+            quizAttempts: mergeQuizAttempts(prev.quizAttempts || [], serverQuizAttempts),
+          };
+          savePortalState(next);
+          return next;
+        });
+      }
+
       const serverRes = await pullStateFromPortalServer(false);
       if (cancelled) return;
       if (serverRes.ok && serverRes.data) {
@@ -303,13 +335,76 @@ export default function App() {
     [state.syncConfig.gasWebAppUrl, state.syncConfig.spreadsheetId, showToast]
   );
 
+  const handleSubmitQuizAttempt = useCallback(
+    async (input: {
+      participant: QuizParticipantProfile;
+      question: string;
+      bibleReference: string;
+      isCorrect: boolean;
+    }): Promise<{ item: QuizAttemptRecord; synced: boolean; message: string }> => {
+      const localAttempt = buildQuizAttemptRecord(input, state.quizAttempts || []);
+      const result = await submitQuizAttemptToServer(
+        input,
+        localAttempt,
+        state.syncConfig.gasWebAppUrl
+      );
+
+      let finalResult = result;
+      if (!finalResult.synced && state.syncConfig.spreadsheetId) {
+        const token = getCachedAccessToken();
+        if (token) {
+          try {
+            await appendQuizAttemptToSpreadsheet(
+              token,
+              state.syncConfig.spreadsheetId,
+              finalResult.item
+            );
+            finalResult = {
+              ...finalResult,
+              synced: true,
+              message: 'Skor kuis tersimpan ke server & tab Kuis Google Sheet.',
+            };
+          } catch {
+            // keep local/server record
+          }
+        }
+      }
+
+      setState((prev) => {
+        const next: PortalState = {
+          ...prev,
+          quizAttempts: mergeQuizAttempts(prev.quizAttempts || [], [finalResult.item]),
+        };
+        savePortalState(next);
+        return next;
+      });
+
+      return finalResult;
+    },
+    [state.quizAttempts, state.syncConfig.gasWebAppUrl, state.syncConfig.spreadsheetId]
+  );
+
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
+    const serverQuizAttempts = await fetchQuizAttemptsFromServer();
+    if (serverQuizAttempts.length > 0) {
+      setState((prev) => {
+        const next: PortalState = {
+          ...prev,
+          quizAttempts: mergeQuizAttempts(prev.quizAttempts || [], serverQuizAttempts),
+        };
+        savePortalState(next);
+        return next;
+      });
+    }
     const applySynced = (data: Partial<PortalState>, message: string) => {
       setState((prev) => {
         const next: PortalState = {
           ...prev,
           ...data,
+          quizAttempts: data.quizAttempts
+            ? mergeQuizAttempts(prev.quizAttempts || [], data.quizAttempts)
+            : prev.quizAttempts,
           syncConfig: {
             ...prev.syncConfig,
             lastSyncedAt: new Date().toLocaleString('id-ID'),
@@ -515,6 +610,8 @@ export default function App() {
               <KuisRenunganPage
                 fontScale={fontScale}
                 onChangeFontScale={setFontScale}
+                quizAttempts={state.quizAttempts || []}
+                onSubmitQuizAttempt={handleSubmitQuizAttempt}
               />
             )}
 

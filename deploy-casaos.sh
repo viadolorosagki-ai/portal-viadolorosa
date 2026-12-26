@@ -49,6 +49,9 @@ if [ -z "$PORT_HOST_FROM_ENV" ] && [ -f ".env" ]; then
   fi
 fi
 
+mkdir -p "$SCRIPT_DIR/data"
+chown -R 1000:1000 "$SCRIPT_DIR/data" 2>/dev/null || true
+
 echo "[STEP] Membangun & menjalankan container gki-viadolorosa-database (port host: ${PORT_HOST})..."
 $COMPOSE_CMD up -d --build
 

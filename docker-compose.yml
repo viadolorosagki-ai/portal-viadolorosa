@@ -16,6 +16,9 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3000"
+      QUIZ_DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
     mem_limit: 512m
     healthcheck:
       test:

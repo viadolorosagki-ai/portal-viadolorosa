@@ -420,4 +420,5 @@ export const INITIAL_PORTAL_STATE: PortalState = {
     lastSyncMessage: 'Penyimpanan lokal GKI Viadolorosa Malatiulus aktif (Offline-First siap).',
   },
   serviceRequests: [],
+  quizAttempts: [],
 };

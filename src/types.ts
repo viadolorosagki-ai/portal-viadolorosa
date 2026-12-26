@@ -273,6 +273,44 @@ export interface SyncConfig {
   lastSyncMessage?: string;
 }
 
+export interface QuizParticipantProfile {
+  participantId: string;
+  fullName: string;
+  wilayah: string;
+  phone?: string;
+}
+
+export interface QuizAttemptRecord {
+  id: string;
+  submittedAt: string;
+  dateKey: string;
+  participantId: string;
+  fullName: string;
+  wilayah: string;
+  phone?: string;
+  question: string;
+  bibleReference: string;
+  isCorrect: boolean;
+  pointsEarned: number;
+  totalScoreAfter: number;
+  streakAfter: number;
+}
+
+export interface QuizLeaderboardRow {
+  participantId: string;
+  fullName: string;
+  wilayah: string;
+  phone?: string;
+  totalScore: number;
+  correctCount: number;
+  attemptCount: number;
+  activeDaysCount: number;
+  currentStreak: number;
+  bestStreak: number;
+  lastDateKey: string;
+  lastSubmittedAt: string;
+}
+
 export interface PortalState {
   profile: ChurchProfileData;
   liturgy: LiturgyData;
@@ -284,6 +322,7 @@ export interface PortalState {
   statistics: StatisticsData;
   gallery: GalleryItem[];
   serviceRequests: ServiceRequestItem[];
+  quizAttempts: QuizAttemptRecord[];
   users: AdminUser[];
   syncConfig: SyncConfig;
 }

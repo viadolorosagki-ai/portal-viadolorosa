@@ -204,3 +204,216 @@ describe('serviceRequestHelpers and secretariat WhatsApp defaults', () => {
     assert.equal(row[9], 'Baru');
   });
 });
+
+import {
+  aggregateQuizLeaderboard,
+  buildQuizAttemptRecord,
+  findRecoverableParticipants,
+  formatWitDateKey,
+  leaderboardToCsv,
+  maskPhoneForDisplay,
+  normalizePhoneDigits,
+  QUIZ_POINTS_PER_CORRECT,
+  QUIZ_SHEET_HEADERS,
+  quizAttemptToSheetRow,
+} from './quizLeaderboardHelpers';
+
+describe('quizLeaderboardHelpers scoring, period evaluation, and export', () => {
+  it('computes points, consecutive streak increment, and reset on wrong answer', () => {
+    const p = {
+      participantId: 'jmt-paulus-r3',
+      fullName: 'Paulus Wenda',
+      wilayah: 'Rayon III · KSP 2',
+      phone: '081248112233',
+    };
+
+    const a1 = buildQuizAttemptRecord(
+      { participant: p, question: 'Q1', bibleReference: 'Yohanes 3:16', isCorrect: true },
+      [],
+      new Date('2026-10-02T10:00:00+09:00')
+    );
+    assert.equal(a1.dateKey, '2026-10-02');
+    assert.equal(a1.pointsEarned, QUIZ_POINTS_PER_CORRECT);
+    assert.equal(a1.totalScoreAfter, 10);
+    assert.equal(a1.streakAfter, 1);
+
+    const a2 = buildQuizAttemptRecord(
+      { participant: p, question: 'Q2', bibleReference: 'Mazmur 23:1', isCorrect: true },
+      [a1],
+      new Date('2026-10-03T10:00:00+09:00')
+    );
+    assert.equal(a2.totalScoreAfter, 20);
+    assert.equal(a2.streakAfter, 2);
+
+    const a3 = buildQuizAttemptRecord(
+      { participant: p, question: 'Q3', bibleReference: 'Roma 8:28', isCorrect: false },
+      [a1, a2],
+      new Date('2026-10-04T10:00:00+09:00')
+    );
+    assert.equal(a3.pointsEarned, 0);
+    assert.equal(a3.totalScoreAfter, 20);
+    assert.equal(a3.streakAfter, 0);
+
+    const sheetRow = quizAttemptToSheetRow(a2);
+    assert.equal(sheetRow.length, QUIZ_SHEET_HEADERS.length);
+    assert.equal(sheetRow[4], 'Paulus Wenda');
+    assert.equal(sheetRow[8], 'Benar');
+    assert.equal(sheetRow[10], 20);
+    assert.equal(sheetRow[11], 2);
+  });
+
+  it('aggregates leaderboard accurately across HUT GKI (Oktober) vs Tutup Tahun (Desember) windows', () => {
+    const attempts = [
+      // October (HUT GKI) - Maria gets 2 correct (20 pts, streak 2); Lukas gets 1 correct (10 pts)
+      buildQuizAttemptRecord(
+        {
+          participant: { participantId: 'jmt-maria', fullName: 'Maria', wilayah: 'Rayon I · KSP 1' },
+          question: 'Q1',
+          bibleReference: 'Ref 1',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-10-05T08:00:00+09:00')
+      ),
+      buildQuizAttemptRecord(
+        {
+          participant: { participantId: 'jmt-maria', fullName: 'Maria', wilayah: 'Rayon I · KSP 1' },
+          question: 'Q2',
+          bibleReference: 'Ref 2',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-10-06T08:00:00+09:00')
+      ),
+      buildQuizAttemptRecord(
+        {
+          participant: { participantId: 'jmt-lukas', fullName: 'Lukas', wilayah: 'Rayon II · KSP 1' },
+          question: 'Q1',
+          bibleReference: 'Ref 1',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-10-10T08:00:00+09:00')
+      ),
+      // December (Tutup Tahun) - Lukas gets 3 correct (30 pts, streak 3)
+      buildQuizAttemptRecord(
+        {
+          participant: { participantId: 'jmt-lukas', fullName: 'Lukas', wilayah: 'Rayon II · KSP 1' },
+          question: 'Q3',
+          bibleReference: 'Ref 3',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-12-01T09:00:00+09:00')
+      ),
+      buildQuizAttemptRecord(
+        {
+          participant: { participantId: 'jmt-lukas', fullName: 'Lukas', wilayah: 'Rayon II · KSP 1' },
+          question: 'Q4',
+          bibleReference: 'Ref 4',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-12-02T09:00:00+09:00')
+      ),
+      buildQuizAttemptRecord(
+        {
+          participant: { participantId: 'jmt-lukas', fullName: 'Lukas', wilayah: 'Rayon II · KSP 1' },
+          question: 'Q5',
+          bibleReference: 'Ref 5',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-12-03T09:00:00+09:00')
+      ),
+    ];
+
+    const octRanking = aggregateQuizLeaderboard(attempts, {
+      startDate: '2026-10-01',
+      endDate: '2026-10-31',
+      sortBy: 'score',
+    });
+    assert.equal(octRanking.length, 2);
+    assert.equal(octRanking[0].fullName, 'Maria');
+    assert.equal(octRanking[0].totalScore, 20);
+    assert.equal(octRanking[0].bestStreak, 2);
+
+    const decRanking = aggregateQuizLeaderboard(attempts, {
+      startDate: '2026-12-01',
+      endDate: '2026-12-31',
+      sortBy: 'bestStreak',
+    });
+    assert.equal(decRanking.length, 1);
+    assert.equal(decRanking[0].fullName, 'Lukas');
+    assert.equal(decRanking[0].totalScore, 30);
+    assert.equal(decRanking[0].bestStreak, 3);
+
+    const csv = leaderboardToCsv(
+      [
+        {
+          ...decRanking[0],
+          fullName: '=SUM(A1:A2)',
+        },
+      ],
+      'Desember 2026'
+    );
+    assert.ok(csv.includes("'=SUM(A1:A2)"));
+    assert.equal(formatWitDateKey(new Date('2026-12-26T20:00:00Z')), '2026-12-27');
+  });
+
+  it('finds and restores old phone participants via WhatsApp number, partial name, or KSP with masked phone privacy', () => {
+    assert.equal(normalizePhoneDigits('+62 812-4811-2233'), '081248112233');
+    assert.equal(maskPhoneForDisplay('+6281248112233'), '0812••••2233');
+
+    const attempts = [
+      buildQuizAttemptRecord(
+        {
+          participant: {
+            participantId: 'jmt-ibu-marta-kambuaya-rayon-iv-ksp-3',
+            fullName: 'Ibu Marta Kambuaya',
+            wilayah: 'Rayon IV · KSP 3',
+            phone: '+62 812-4800-9999',
+          },
+          question: 'Q1',
+          bibleReference: 'Mazmur 23:1',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-12-20T09:00:00+09:00')
+      ),
+      buildQuizAttemptRecord(
+        {
+          participant: {
+            participantId: 'jmt-bpk-paulus-wenda-rayon-iii-ksp-2',
+            fullName: 'Bapak Paulus Wenda',
+            wilayah: 'Rayon III · KSP 2',
+            phone: '081248112233',
+          },
+          question: 'Q1',
+          bibleReference: 'Yohanes 3:16',
+          isCorrect: true,
+        },
+        [],
+        new Date('2026-12-21T09:00:00+09:00')
+      ),
+    ];
+
+    const byPhone = findRecoverableParticipants(attempts, { query: '081248009999' });
+    assert.equal(byPhone.length, 1);
+    assert.equal(byPhone[0].fullName, 'Ibu Marta Kambuaya');
+    assert.equal(byPhone[0].maskedPhone, '0812••••9999');
+
+    const byLastFour = findRecoverableParticipants(attempts, { query: '2233' });
+    assert.equal(byLastFour.length, 1);
+    assert.equal(byLastFour[0].fullName, 'Bapak Paulus Wenda');
+
+    const byPartialName = findRecoverableParticipants(attempts, {
+      query: 'marta',
+      wilayahFilter: 'Rayon IV · KSP 3',
+    });
+    assert.equal(byPartialName.length, 1);
+    assert.equal(byPartialName[0].totalScore, 10);
+  });
+});
+
+

@@ -5,6 +5,7 @@ import {
   Check,
   CloudCog,
   Copy,
+  Download,
   FileText,
   HeartHandshake,
   Image as ImageIcon,
@@ -17,6 +18,7 @@ import {
   ScrollText,
   ShieldCheck,
   Trash2,
+  Trophy,
   Wallet,
 } from 'lucide-react';
 import {
@@ -32,9 +34,17 @@ import {
 import { getKspsByRayon, WILAYAH_HIERARCHY } from '../data/wilayah';
 import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
+  fetchQuizAttemptsFromServer,
   pullStateFromGoogleSheets,
 } from '../services/storageSync';
 import { normalizeWhatsappPhone } from '../services/serviceRequestHelpers';
+import {
+  QuizLeaderboardSortKey,
+  aggregateQuizLeaderboard,
+  formatWitDateKey,
+  leaderboardToCsv,
+  mergeQuizAttempts,
+} from '../services/quizLeaderboardHelpers';
 import { GoogleSheetsSyncPanel } from '../components/GoogleSheetsSyncPanel';
 
 export type AdminTab =
@@ -43,6 +53,7 @@ export type AdminTab =
   | 'liturgi'
   | 'galeri'
   | 'layanan'
+  | 'kuis'
   | 'keuangan'
   | 'statistik'
   | 'sync'
@@ -138,6 +149,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [waSecretariatInput, setWaSecretariatInput] = useState(
     state.profile.whatsappSecretariat || '6282355337793'
   );
+
+  // Kuis & Peringkat Filter States
+  const currentWitYear = Number(formatWitDateKey().slice(0, 4)) || new Date().getFullYear();
+  const [quizYear, setQuizYear] = useState<number>(currentWitYear);
+  const [quizStartDate, setQuizStartDate] = useState('');
+  const [quizEndDate, setQuizEndDate] = useState('');
+  const [quizRayonFilter, setQuizRayonFilter] = useState('Semua');
+  const [quizSortBy, setQuizSortBy] = useState<QuizLeaderboardSortKey>('score');
+  const [quizRefreshing, setQuizRefreshing] = useState(false);
 
   const notify = (msg: string) => {
     setFeedbackMsg(msg);
@@ -250,6 +270,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'liturgi', label: 'Tata Ibadah', icon: ScrollText },
     { id: 'galeri', label: 'Galeri Foto', icon: ImageIcon },
     { id: 'layanan', label: 'Layanan Jemaat', icon: HeartHandshake },
+    { id: 'kuis', label: 'Kuis & Peringkat', icon: Trophy },
     { id: 'keuangan', label: 'Laporan Keuangan', icon: Wallet, superOnly: true },
     { id: 'statistik', label: 'Data Statistik', icon: BarChart3, superOnly: true },
     { id: 'sync', label: 'Sync Sheets & Drive', icon: CloudCog, superOnly: true },
@@ -1664,6 +1685,349 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
+          {/* TAB: KUIS & PERINGKAT JEMAAT */}
+          {activeTab === 'kuis' && (() => {
+            const allQuizAttempts = state.quizAttempts || [];
+            const filteredAttemptsForSummary = allQuizAttempts.filter((a) => {
+              const dk = (a.dateKey || a.submittedAt.slice(0, 10)).trim();
+              if (quizStartDate && dk < quizStartDate) return false;
+              if (quizEndDate && dk > quizEndDate) return false;
+              if (quizRayonFilter !== 'Semua' && !a.wilayah.startsWith(quizRayonFilter)) {
+                return false;
+              }
+              return true;
+            });
+            const quizLeaderboard = aggregateQuizLeaderboard(allQuizAttempts, {
+              startDate: quizStartDate,
+              endDate: quizEndDate,
+              rayonFilter: quizRayonFilter,
+              sortBy: quizSortBy,
+            });
+            const topScore = quizLeaderboard.reduce((max, r) => Math.max(max, r.totalScore), 0);
+            const topStreak = quizLeaderboard.reduce((max, r) => Math.max(max, r.bestStreak), 0);
+            const periodLabel =
+              quizStartDate || quizEndDate
+                ? `${quizStartDate || '...'} s/d ${quizEndDate || '...'}`
+                : 'Semua Waktu';
+
+            const applyPresetMonth = (monthNum?: number) => {
+              if (!monthNum) {
+                setQuizStartDate('');
+                setQuizEndDate('');
+                return;
+              }
+              const mm = String(monthNum).padStart(2, '0');
+              const lastDay = new Date(quizYear, monthNum, 0).getDate();
+              setQuizStartDate(`${quizYear}-${mm}-01`);
+              setQuizEndDate(`${quizYear}-${mm}-${String(lastDay).padStart(2, '0')}`);
+            };
+
+            const handleRefreshQuiz = async () => {
+              setQuizRefreshing(true);
+              try {
+                const remoteAttempts = await fetchQuizAttemptsFromServer();
+                if (remoteAttempts.length > 0) {
+                  onUpdateState((prev) => ({
+                    ...prev,
+                    quizAttempts: mergeQuizAttempts(prev.quizAttempts || [], remoteAttempts),
+                  }));
+                  notify(`Rekap kuis diperbarui (${remoteAttempts.length} aktivitas dimuat).`);
+                } else {
+                  notify('Data kuis sudah paling mutakhir.');
+                }
+              } finally {
+                setQuizRefreshing(false);
+              }
+            };
+
+            const handleDownloadCsv = () => {
+              if (quizLeaderboard.length === 0) {
+                notify('Belum ada data peserta pada periode ini untuk diunduh.');
+                return;
+              }
+              const csv = leaderboardToCsv(quizLeaderboard, periodLabel);
+              const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const link = document.createElement('a');
+              const filePeriod = (quizStartDate || 'semua') + (quizEndDate ? `_${quizEndDate}` : '');
+              link.href = url;
+              link.download = `rekap-kuis-viadolorosa-${filePeriod}.csv`;
+              document.body.appendChild(link);
+              link.click();
+              document.body.removeChild(link);
+              URL.revokeObjectURL(url);
+              notify('File rekap CSV siap dibuka di Microsoft Excel.');
+            };
+
+            const handleCopyWinnerSummary = () => {
+              if (quizLeaderboard.length === 0) {
+                notify('Belum ada data peserta untuk disalin.');
+                return;
+              }
+              const top10 = quizLeaderboard.slice(0, 10);
+              const lines = [
+                `*REKAP PERINGKAT KUIS ALKITAB HARIAN*`,
+                `GKI Viadolorosa Malatiulus`,
+                `Periode: ${periodLabel}${quizRayonFilter !== 'Semua' ? ` (${quizRayonFilter})` : ''}`,
+                ``,
+                ...top10.map(
+                  (r, idx) =>
+                    `${idx + 1}. ${r.fullName} (${r.wilayah}) — ${r.totalScore} Poin | Streak Maks: ${r.bestStreak} Hari | Aktif: ${r.activeDaysCount} Hari`
+                ),
+              ];
+              navigator.clipboard.writeText(lines.join('\n'));
+              notify('Daftar 10 besar disalin untuk WhatsApp Majelis.');
+            };
+
+            const todayWit = formatWitDateKey();
+            const currentWitMonth = Number(todayWit.slice(5, 7)) || 1;
+
+            return (
+              <div className="space-y-5">
+                <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                      <h2 className="font-display text-lg font-bold text-[#C2410C] dark:text-white flex items-center gap-2">
+                        <Trophy className="w-5 h-5 text-amber-500" />
+                        <span>Rekap Skor & Streak Kuis Alkitab Jemaat</span>
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Evaluasi perolehan Poin & Streak Benar per jemaat untuk penentuan hadiah HUT GKI Viadolorosa Malatiulus, Tutup Pelayanan Akhir Tahun, maupun evaluasi bulanan.
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleRefreshQuiz}
+                        disabled={quizRefreshing}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${quizRefreshing ? 'animate-spin' : ''}`} />
+                        <span>Muat Ulang</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCopyWinnerSummary}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Salin Top 10 WA</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDownloadCsv}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#D4AF37] dark:hover:bg-[#E5A93C] text-white dark:text-[#0B1120] text-xs font-semibold cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Unduh Rekap (.CSV)</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Period Presets & Filters */}
+                  <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mr-1">
+                        Periode Cepat ({quizYear}):
+                      </span>
+                      <select
+                        aria-label="Tahun evaluasi kuis"
+                        value={quizYear}
+                        onChange={(e) => setQuizYear(Number(e.target.value) || currentWitYear)}
+                        className="min-h-[34px] px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                      >
+                        {[currentWitYear - 1, currentWitYear, currentWitYear + 1].map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => applyPresetMonth(undefined)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          !quizStartDate && !quizEndDate
+                            ? 'bg-[#C2410C] text-white border-[#C2410C] dark:bg-[#D4AF37] dark:text-[#0B1120] dark:border-[#D4AF37]'
+                            : 'bg-slate-50 dark:bg-[#0B1120] border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        Semua Waktu
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPresetMonth(currentWitMonth)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#C2410C] cursor-pointer"
+                      >
+                        Bulan Ini
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPresetMonth(10)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-300 cursor-pointer"
+                      >
+                        HUT GKI (Oktober)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => applyPresetMonth(12)}
+                        className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 cursor-pointer"
+                      >
+                        Tutup Tahun (Desember)
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div>
+                        <label htmlFor="quiz-start-date" className="block text-[11px] font-semibold text-slate-500 mb-1">
+                          Dari Tanggal
+                        </label>
+                        <input
+                          id="quiz-start-date"
+                          type="date"
+                          value={quizStartDate}
+                          onChange={(e) => setQuizStartDate(e.target.value)}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="quiz-end-date" className="block text-[11px] font-semibold text-slate-500 mb-1">
+                          Sampai Tanggal
+                        </label>
+                        <input
+                          id="quiz-end-date"
+                          type="date"
+                          value={quizEndDate}
+                          onChange={(e) => setQuizEndDate(e.target.value)}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="quiz-rayon-filter" className="block text-[11px] font-semibold text-slate-500 mb-1">
+                          Filter Rayon
+                        </label>
+                        <select
+                          id="quiz-rayon-filter"
+                          value={quizRayonFilter}
+                          onChange={(e) => setQuizRayonFilter(e.target.value)}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-xs"
+                        >
+                          <option value="Semua">Semua Rayon (I–IV)</option>
+                          {WILAYAH_HIERARCHY.map((r) => (
+                            <option key={r.name} value={r.name}>
+                              {r.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label htmlFor="quiz-sort-by" className="block text-[11px] font-semibold text-slate-500 mb-1">
+                          Urutkan Penilaian
+                        </label>
+                        <select
+                          id="quiz-sort-by"
+                          value={quizSortBy}
+                          onChange={(e) => setQuizSortBy(e.target.value as QuizLeaderboardSortKey)}
+                          className="w-full min-h-[40px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                        >
+                          <option value="score">Skor Total (Poin Tertinggi)</option>
+                          <option value="bestStreak">Streak Benar Tertinggi (Hari)</option>
+                          <option value="currentStreak">Streak Aktif Saat Ini</option>
+                          <option value="activeDays">Hari Aktif Terbanyak</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* KPI Summary */}
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-4">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Peserta Aktif</p>
+                    <p className="text-xl font-display font-bold font-mono-num text-slate-900 dark:text-white mt-0.5">
+                      {quizLeaderboard.length} Jemaat
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-4">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Total Jawaban Periode</p>
+                    <p className="text-xl font-display font-bold font-mono-num text-slate-900 dark:text-white mt-0.5">
+                      {filteredAttemptsForSummary.length} Kuis
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-4">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Skor Tertinggi</p>
+                    <p className="text-xl font-display font-bold font-mono-num text-[#C2410C] dark:text-[#E5A93C] mt-0.5">
+                      {topScore} Poin
+                    </p>
+                  </div>
+                  <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-4">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Streak Benar Tertinggi</p>
+                    <p className="text-xl font-display font-bold font-mono-num text-emerald-700 dark:text-emerald-400 mt-0.5">
+                      {topStreak} Hari
+                    </p>
+                  </div>
+                </div>
+
+                {/* Ranked Leaderboard */}
+                {quizLeaderboard.length === 0 ? (
+                  <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                    Belum ada jawaban kuis jemaat pada rentang tanggal & filter wilayah yang dipilih.
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {quizLeaderboard.map((row, idx) => (
+                      <div
+                        key={row.participantId}
+                        className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="flex items-start gap-3">
+                          <span
+                            className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold font-mono-num shrink-0 ${
+                              idx === 0
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300'
+                                : idx === 1
+                                  ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                                  : idx === 2
+                                    ? 'bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300'
+                                    : 'bg-slate-100 text-slate-600 dark:bg-[#0B1120] dark:text-slate-400'
+                            }`}
+                          >
+                            #{idx + 1}
+                          </span>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900 dark:text-white">
+                              {row.fullName}
+                            </div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                              {row.wilayah}
+                              {row.phone ? ` · WA: ${row.phone}` : ''}
+                              {` · Aktif: ${row.activeDaysCount} hari (${row.correctCount}/${row.attemptCount} benar)`}
+                            </div>
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              Aktivitas terakhir: {row.lastDateKey} WIT
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                          <span className="px-3 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs font-bold font-mono-num text-[#C2410C] dark:text-[#E5A93C]">
+                            {row.totalScore} Poin
+                          </span>
+                          <span className="px-3 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 text-xs font-bold font-mono-num text-emerald-700 dark:text-emerald-300">
+                            Streak Maks: {row.bestStreak} Hari
+                          </span>
+                          <span className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-[#0B1120] text-[11px] font-semibold font-mono-num text-slate-600 dark:text-slate-300">
+                            Aktif: {row.currentStreak}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* SUPERUSER ONLY: SYNC GOOGLE SHEETS & DRIVE */}
           {activeTab === 'sync' && isSuperUser && (
             <div className="space-y-6">
@@ -1680,7 +2044,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Setiap perubahan di Dashboard Admin otomatis tersimpan ke{' '}
                   <strong>LocalStorage</strong> perangkat (zero-latency). Anda juga dapat menautkan{' '}
-                  <strong>Google Apps Script Web App</strong> (tab: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri, Layanan, Users) untuk sinkronisasi otomatis tanpa login Google.
+                  <strong>Google Apps Script Web App</strong> (tab: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri, Layanan, Kuis, Users) untuk sinkronisasi otomatis tanpa login Google.
                 </p>
 
                 <div>

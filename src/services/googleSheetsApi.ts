@@ -1,10 +1,14 @@
-import { Hymn, HymnBook, PortalState, ServiceRequestItem } from '../types';
+import { Hymn, HymnBook, PortalState, QuizAttemptRecord, ServiceRequestItem } from '../types';
 import { APP_IDENTITY } from './churchIdentity';
 import { moveFileToFolder } from './googleDriveApi';
 import {
   LAYANAN_SHEET_HEADERS,
   serviceRequestToSheetRow,
 } from './serviceRequestHelpers';
+import {
+  QUIZ_SHEET_HEADERS,
+  quizAttemptToSheetRow,
+} from './quizLeaderboardHelpers';
 
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 
@@ -16,6 +20,7 @@ const TAB_TITLES = [
   'Statistik',
   'Galeri',
   'Layanan',
+  'Kuis',
   'Users',
   '_SyncSnapshot',
 ];
@@ -141,6 +146,11 @@ function buildSheetValueRanges(state: PortalState) {
     ...(state.serviceRequests || []).map((req) => serviceRequestToSheetRow(req)),
   ];
 
+  const kuisRows: (string | number)[][] = [
+    [...QUIZ_SHEET_HEADERS],
+    ...(state.quizAttempts || []).map((att) => quizAttemptToSheetRow(att)),
+  ];
+
   const usersRows: (string | number)[][] = [
     ['Username', 'Nama Tampilan', 'Jabatan / Peran', 'Role'],
     ...state.users.map((u) => [u.username, u.displayName, u.roleTitle, u.role]),
@@ -154,6 +164,7 @@ function buildSheetValueRanges(state: PortalState) {
     statistics: state.statistics,
     gallery: state.gallery,
     serviceRequests: state.serviceRequests || [],
+    quizAttempts: state.quizAttempts || [],
   };
 
   const snapshotJson = JSON.stringify(snapshotPayload);
@@ -177,6 +188,7 @@ function buildSheetValueRanges(state: PortalState) {
     { range: 'Statistik!A1', values: statistikRows },
     { range: 'Galeri!A1', values: galeriRows },
     { range: 'Layanan!A1', values: layananRows },
+    { range: 'Kuis!A1', values: kuisRows },
     { range: 'Users!A1', values: usersRows },
     { range: '_SyncSnapshot!A1', values: snapshotRows },
   ];
@@ -381,6 +393,77 @@ export async function appendServiceRequestToSpreadsheet(
   if (!appendRes.ok) {
     const errText = await appendRes.text();
     throw new Error(`Gagal menyimpan permohonan ke Google Sheet (${appendRes.status}): ${errText}`);
+  }
+}
+
+export async function appendQuizAttemptToSpreadsheet(
+  accessToken: string,
+  spreadsheetId: string,
+  item: QuizAttemptRecord
+): Promise<void> {
+  const metaRes = await fetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+
+  if (!metaRes.ok) {
+    const errText = await metaRes.text();
+    throw new Error(`Tidak dapat mengakses spreadsheet (${metaRes.status}): ${errText}`);
+  }
+
+  const metaJson = (await metaRes.json()) as {
+    sheets?: { properties?: { title?: string } }[];
+  };
+  const existingTitles = new Set(
+    (metaJson.sheets || []).map((s) => s.properties?.title).filter(Boolean)
+  );
+
+  if (!existingTitles.has('Kuis')) {
+    await fetch(`${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        requests: [{ addSheet: { properties: { title: 'Kuis' } } }],
+      }),
+    });
+
+    await fetch(
+      `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/Kuis!A1:L1?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          values: [[...QUIZ_SHEET_HEADERS]],
+        }),
+      }
+    );
+  }
+
+  const appendRes = await fetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/Kuis!A:L:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        values: [quizAttemptToSheetRow(item)],
+      }),
+    }
+  );
+
+  if (!appendRes.ok) {
+    const errText = await appendRes.text();
+    throw new Error(`Gagal menyimpan skor kuis ke Google Sheet (${appendRes.status}): ${errText}`);
   }
 }
 

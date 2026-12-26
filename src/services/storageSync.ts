@@ -1,10 +1,17 @@
-import { PortalState, ServiceRequestItem } from '../types';
+import { PortalState, QuizAttemptRecord, QuizParticipantProfile, ServiceRequestItem } from '../types';
 import { INITIAL_PORTAL_STATE } from '../data/initialData';
 import {
   DEFAULT_WHATSAPP_SECRETARIAT,
   LAYANAN_SHEET_HEADERS,
   serviceRequestToSheetRow,
 } from './serviceRequestHelpers';
+import {
+  mergeQuizAttempts,
+  QUIZ_SHEET_HEADERS,
+  RecoverableParticipantCandidate,
+  findRecoverableParticipants,
+  quizAttemptToSheetRow,
+} from './quizLeaderboardHelpers';
 
 const STORAGE_KEY = 'gki_viadolorosa_malatiulus_db_v3';
 const FONT_SCALE_KEY = 'gki_viadolorosa_malatiulus_font_scale';
@@ -48,6 +55,9 @@ export function loadPortalState(): PortalState {
       serviceRequests: Array.isArray(parsed.serviceRequests)
         ? parsed.serviceRequests
         : INITIAL_PORTAL_STATE.serviceRequests,
+      quizAttempts: Array.isArray(parsed.quizAttempts)
+        ? parsed.quizAttempts
+        : INITIAL_PORTAL_STATE.quizAttempts,
       users: parsed.users?.length ? parsed.users : INITIAL_PORTAL_STATE.users,
     };
   } catch {
@@ -139,6 +149,7 @@ export async function pushStateToGoogleSheets(
         Statistik: state.statistics,
         Galeri: state.gallery,
         Layanan: state.serviceRequests || [],
+        Kuis: state.quizAttempts || [],
         Users: state.users.map((u) => ({
           username: u.username,
           displayName: u.displayName,
@@ -185,7 +196,171 @@ function mapSheetDataToPortalState(rawData: Record<string, unknown>): Partial<Po
   if (Array.isArray(rawData.Layanan)) {
     mapped.serviceRequests = rawData.Layanan as ServiceRequestItem[];
   }
+  if (Array.isArray(rawData.Kuis)) {
+    mapped.quizAttempts = rawData.Kuis as QuizAttemptRecord[];
+  }
   return mapped;
+}
+
+export async function submitQuizAttemptToServer(
+  input: {
+    participant: QuizParticipantProfile;
+    question: string;
+    bibleReference: string;
+    isCorrect: boolean;
+  },
+  fallbackLocalAttempt: QuizAttemptRecord,
+  gasWebAppUrl = ''
+): Promise<{
+  item: QuizAttemptRecord;
+  synced: boolean;
+  attempts?: QuizAttemptRecord[];
+  message: string;
+}> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      item: fallbackLocalAttempt,
+      synced: false,
+      message: 'Offline — skor kuis tersimpan di HP dan siap disinkronkan.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch('/api/quiz-submit', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        participantId: input.participant.participantId,
+        fullName: input.participant.fullName,
+        wilayah: input.participant.wilayah,
+        phone: input.participant.phone || '',
+        question: input.question,
+        bibleReference: input.bibleReference,
+        isCorrect: input.isCorrect,
+      }),
+    });
+
+    if (res.ok) {
+      const json = (await res.json()) as {
+        ok?: boolean;
+        synced?: boolean;
+        configured?: boolean;
+        item?: QuizAttemptRecord;
+        message?: string;
+      };
+      if (json.ok && json.item) {
+        if (!json.synced && !json.configured && gasWebAppUrl.trim() && isValidGasUrl(gasWebAppUrl)) {
+          try {
+            await fetch(gasWebAppUrl.trim(), {
+              method: 'POST',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'appendKuis',
+                updatedAt: new Date().toISOString(),
+                item: json.item,
+                row: quizAttemptToSheetRow(json.item),
+              }),
+            });
+            return {
+              item: json.item,
+              synced: true,
+              message: 'Skor kuis tersimpan otomatis ke server & tab Kuis Google Sheets.',
+            };
+          } catch {
+            // keep server-saved item
+          }
+        }
+        return {
+          item: json.item,
+          synced: true,
+          message: json.message || 'Skor kuis tersimpan ke server portal.',
+        };
+      }
+    }
+  } catch {
+    // Fall back to direct GAS if configured
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const cleanGasUrl = gasWebAppUrl.trim();
+  if (cleanGasUrl && isValidGasUrl(cleanGasUrl)) {
+    try {
+      const gasRes = await fetch(cleanGasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'appendKuis',
+          updatedAt: new Date().toISOString(),
+          item: fallbackLocalAttempt,
+          row: quizAttemptToSheetRow(fallbackLocalAttempt),
+        }),
+      });
+      if (gasRes.ok) {
+        return {
+          item: fallbackLocalAttempt,
+          synced: true,
+          message: 'Skor kuis tersimpan otomatis ke tab Kuis Google Sheets.',
+        };
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  return {
+    item: fallbackLocalAttempt,
+    synced: false,
+    message: 'Skor kuis tersimpan lokal di perangkat.',
+  };
+}
+
+export async function recoverQuizParticipantsFromServer(
+  query: string,
+  wilayahFilter: string,
+  fallbackAttempts: QuizAttemptRecord[]
+): Promise<RecoverableParticipantCandidate[]> {
+  if (typeof navigator === 'undefined' || navigator.onLine) {
+    try {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('q', query.trim());
+      if (wilayahFilter && wilayahFilter !== 'Semua') params.set('wilayah', wilayahFilter);
+      const res = await fetch(`/api/quiz-recover?${params.toString()}`, { method: 'GET' });
+      const contentType = res.headers.get('content-type') || '';
+      if (res.ok && contentType.includes('application/json')) {
+        const json = (await res.json()) as {
+          ok?: boolean;
+          candidates?: RecoverableParticipantCandidate[];
+        };
+        if (json.ok && Array.isArray(json.candidates)) {
+          return json.candidates;
+        }
+      }
+    } catch {
+      // Fall back to local attempts
+    }
+  }
+  return findRecoverableParticipants(fallbackAttempts, {
+    query,
+    wilayahFilter,
+    limit: 25,
+  });
+}
+
+export async function fetchQuizAttemptsFromServer(): Promise<QuizAttemptRecord[]> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return [];
+  try {
+    const res = await fetch('/api/quiz-leaderboard', { method: 'GET' });
+    const ct = res.headers.get('content-type') || '';
+    if (!res.ok || !ct.includes('application/json')) return [];
+    const json = (await res.json()) as { ok?: boolean; attempts?: QuizAttemptRecord[] };
+    return Array.isArray(json.attempts) ? mergeQuizAttempts([], json.attempts) : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function submitServiceRequestToSheets(
@@ -381,18 +556,27 @@ export async function pullStateFromGoogleSheets(
 
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// Google Apps Script Web App untuk GKI VIADOLOROSA MALATIULUS
 // Folder Google Drive: GKI Viadolorosa Malatiulus
-// Tab Spreadsheet yang didukung: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri, Layanan
+// Tab Spreadsheet yang didukung: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri, Layanan, Kuis
 // Keamanan (Disarankan): Tambahkan Script Property "WRITE_TOKEN" di:
 // Project Settings -> Script Properties -> Add script property (Name: WRITE_TOKEN)
 // agar hanya permintaan resmi yang bisa menulis data via doPost.
 
 var READ_TABS = ['Jadwal', 'Warta', 'Liturgi', 'Keuangan', 'Statistik', 'Galeri'];
 var LAYANAN_HEADERS = ${JSON.stringify([...LAYANAN_SHEET_HEADERS])};
+var KUIS_HEADERS = ${JSON.stringify([...QUIZ_SHEET_HEADERS])};
 
 function ensureLayananSheet(ss) {
   var sheet = ss.getSheetByName('Layanan') || ss.insertSheet('Layanan');
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, LAYANAN_HEADERS.length).setValues([LAYANAN_HEADERS]);
+  }
+  return sheet;
+}
+
+function ensureKuisSheet(ss) {
+  var sheet = ss.getSheetByName('Kuis') || ss.insertSheet('Kuis');
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, KUIS_HEADERS.length).setValues([KUIS_HEADERS]);
   }
   return sheet;
 }
@@ -426,6 +610,28 @@ function doGet(e) {
       };
     });
   }
+  var kuisSheet = ss.getSheetByName('Kuis');
+  if (kuisSheet && kuisSheet.getLastRow() >= 2) {
+    var kValues = kuisSheet.getRange(2, 1, kuisSheet.getLastRow() - 1, 12).getValues();
+    result['Kuis'] = kValues.filter(function(r) { return r[0]; }).map(function(r) {
+      var isCorrect = String(r[8] || '').toLowerCase() === 'benar';
+      return {
+        id: String(r[0]),
+        submittedAt: String(r[1] || ''),
+        dateKey: String(r[2] || '').slice(0, 10),
+        participantId: String(r[3] || ''),
+        fullName: String(r[4] || ''),
+        wilayah: String(r[5] || ''),
+        phone: r[6] && r[6] !== '-' ? String(r[6]) : undefined,
+        question: '',
+        bibleReference: String(r[7] || '-'),
+        isCorrect: isCorrect,
+        pointsEarned: Number(r[9]) || (isCorrect ? 10 : 0),
+        totalScoreAfter: Number(r[10]) || 0,
+        streakAfter: Number(r[11]) || 0
+      };
+    });
+  }
   return ContentService
     .createTextOutput(JSON.stringify({ ok: true, data: result }))
     .setMimeType(ContentService.MimeType.JSON);
@@ -453,6 +659,20 @@ function doPost(e) {
       .createTextOutput(JSON.stringify({ ok: true, action: 'appendLayanan', updatedAt: payload.updatedAt || new Date().toISOString() }))
       .setMimeType(ContentService.MimeType.JSON);
   }
+  if (payload.action === 'appendKuis' && payload.item) {
+    var kSheet = ensureKuisSheet(ss);
+    var kt = payload.item;
+    var kRow = Array.isArray(payload.row) ? payload.row : [
+      kt.id || '', kt.submittedAt || '', kt.dateKey || '', kt.participantId || '',
+      kt.fullName || '', kt.wilayah || '', kt.phone || '-', kt.bibleReference || '-',
+      kt.isCorrect ? 'Benar' : 'Kurang Tepat', kt.pointsEarned || 0,
+      kt.totalScoreAfter || 0, kt.streakAfter || 0
+    ];
+    kSheet.appendRow(kRow);
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true, action: 'appendKuis', updatedAt: payload.updatedAt || new Date().toISOString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   var data = payload.data || {};
   Object.keys(data).forEach(function(tabName) {
     if (tabName === 'Layanan' && Array.isArray(data.Layanan)) {
@@ -468,6 +688,23 @@ function doPost(e) {
           ];
         });
         layananSheet.getRange(2, 1, rows.length, LAYANAN_HEADERS.length).setValues(rows);
+      }
+      return;
+    }
+    if (tabName === 'Kuis' && Array.isArray(data.Kuis)) {
+      var kuisOutSheet = ss.getSheetByName('Kuis') || ss.insertSheet('Kuis');
+      kuisOutSheet.clearContents();
+      kuisOutSheet.getRange(1, 1, 1, KUIS_HEADERS.length).setValues([KUIS_HEADERS]);
+      if (data.Kuis.length > 0) {
+        var kRows = data.Kuis.map(function(kt) {
+          return [
+            kt.id || '', kt.submittedAt || '', kt.dateKey || '', kt.participantId || '',
+            kt.fullName || '', kt.wilayah || '', kt.phone || '-', kt.bibleReference || '-',
+            kt.isCorrect ? 'Benar' : 'Kurang Tepat', kt.pointsEarned || 0,
+            kt.totalScoreAfter || 0, kt.streakAfter || 0
+          ];
+        });
+        kuisOutSheet.getRange(2, 1, kRows.length, KUIS_HEADERS.length).setValues(kRows);
       }
       return;
     }

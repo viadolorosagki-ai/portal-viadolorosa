@@ -8,6 +8,15 @@ import {
   buildServiceRequestItem,
   serviceRequestToSheetRow,
 } from './src/services/serviceRequestHelpers';
+import {
+  aggregateQuizLeaderboard,
+  buildQuizAttemptRecord,
+  findRecoverableParticipants,
+  mergeQuizAttempts,
+  QuizLeaderboardSortKey,
+  quizAttemptToSheetRow,
+} from './src/services/quizLeaderboardHelpers';
+import type { QuizAttemptRecord } from './src/types';
 
 dotenv.config();
 
@@ -29,6 +38,38 @@ interface PortalCacheEntry {
 
 let portalCache: PortalCacheEntry | null = null;
 let lastAttemptAt = 0;
+
+const quizDataDir = path.resolve(
+  (process.env.QUIZ_DATA_DIR || '').trim() || path.resolve(process.cwd(), 'data')
+);
+const quizAttemptsFile = path.resolve(quizDataDir, 'quiz-attempts.json');
+
+function loadQuizAttemptsFromDisk(): QuizAttemptRecord[] {
+  try {
+    if (!fs.existsSync(quizAttemptsFile)) return [];
+    const raw = fs.readFileSync(quizAttemptsFile, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as QuizAttemptRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveQuizAttemptsToDisk(attempts: QuizAttemptRecord[]): void {
+  try {
+    fs.mkdirSync(quizDataDir, { recursive: true });
+    const tmpFile = `${quizAttemptsFile}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(attempts), 'utf8');
+    fs.renameSync(tmpFile, quizAttemptsFile);
+  } catch (err) {
+    console.warn(
+      'Unable to persist quiz attempts to disk:',
+      err instanceof Error ? err.message : 'Unknown error'
+    );
+  }
+}
+
+let quizAttemptsStore: QuizAttemptRecord[] = loadQuizAttemptsFromDisk();
 
 function getValidatedGasUrl(action: 'pull' | 'raw' = 'pull'): string | null {
   const raw = (process.env.GOOGLE_APPS_SCRIPT_URL || '').trim();
@@ -318,6 +359,176 @@ async function startServer() {
         synced: false,
         item,
         message: 'Gagal mengirim ke Google Sheets saat ini, data tetap tercatat lokal.',
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  app.get('/api/quiz-leaderboard', (req, res) => {
+    const rawStart = typeof req.query.startDate === 'string' ? req.query.startDate.trim() : '';
+    const rawEnd = typeof req.query.endDate === 'string' ? req.query.endDate.trim() : '';
+    const startDate = /^\d{4}-\d{2}-\d{2}$/.test(rawStart) ? rawStart : '';
+    const endDate = /^\d{4}-\d{2}-\d{2}$/.test(rawEnd) ? rawEnd : '';
+    const rayonFilter = typeof req.query.rayon === 'string' ? req.query.rayon.trim().slice(0, 40) : '';
+    const rawSort = typeof req.query.sortBy === 'string' ? req.query.sortBy.trim() : '';
+    const sortBy: QuizLeaderboardSortKey =
+      rawSort === 'bestStreak' || rawSort === 'currentStreak' || rawSort === 'activeDays'
+        ? rawSort
+        : 'score';
+
+    const cachedSheetKuis = Array.isArray(portalCache?.data?.Kuis)
+      ? (portalCache.data.Kuis as QuizAttemptRecord[])
+      : [];
+    const merged = mergeQuizAttempts(quizAttemptsStore, cachedSheetKuis);
+    if (merged.length !== quizAttemptsStore.length) {
+      quizAttemptsStore = merged;
+      saveQuizAttemptsToDisk(quizAttemptsStore);
+    }
+
+    const leaderboard = aggregateQuizLeaderboard(quizAttemptsStore, {
+      startDate,
+      endDate,
+      rayonFilter,
+      sortBy,
+    });
+
+    return res.json({
+      ok: true,
+      attempts: quizAttemptsStore.slice(0, 500),
+      leaderboard,
+    });
+  });
+
+  app.get('/api/quiz-recover', (req, res) => {
+    const query = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 80) : '';
+    const wilayahFilter =
+      typeof req.query.wilayah === 'string' ? req.query.wilayah.trim().slice(0, 80) : '';
+
+    const cachedSheetKuis = Array.isArray(portalCache?.data?.Kuis)
+      ? (portalCache.data.Kuis as QuizAttemptRecord[])
+      : [];
+    const merged = mergeQuizAttempts(quizAttemptsStore, cachedSheetKuis);
+    if (merged.length !== quizAttemptsStore.length) {
+      quizAttemptsStore = merged;
+      saveQuizAttemptsToDisk(quizAttemptsStore);
+    }
+
+    const candidates = findRecoverableParticipants(quizAttemptsStore, {
+      query,
+      wilayahFilter,
+      limit: 25,
+    });
+
+    return res.json({
+      ok: true,
+      candidates,
+    });
+  });
+
+  app.post('/api/quiz-submit', async (req, res) => {
+    const body = req.body as Record<string, unknown> | undefined;
+    const fullName =
+      typeof body?.fullName === 'string' ? body.fullName.trim().slice(0, 120) : '';
+    const wilayah =
+      typeof body?.wilayah === 'string' && body.wilayah.trim()
+        ? body.wilayah.trim().slice(0, 80)
+        : 'Rayon I · KSP 1';
+    const participantId =
+      typeof body?.participantId === 'string' ? body.participantId.trim().slice(0, 64) : '';
+    const phone =
+      typeof body?.phone === 'string' ? body.phone.trim().slice(0, 30) : '';
+    const question =
+      typeof body?.question === 'string' ? body.question.trim().slice(0, 300) : '';
+    const bibleReference =
+      typeof body?.bibleReference === 'string' ? body.bibleReference.trim().slice(0, 120) : '-';
+    const isCorrect = body?.isCorrect === true;
+
+    if (!fullName || typeof body?.isCorrect !== 'boolean') {
+      return res.status(400).json({
+        ok: false,
+        error: 'Nama lengkap peserta dan status jawaban kuis wajib diisi.',
+      });
+    }
+
+    const item = buildQuizAttemptRecord(
+      {
+        participant: {
+          participantId,
+          fullName,
+          wilayah,
+          phone: phone || undefined,
+        },
+        question,
+        bibleReference,
+        isCorrect,
+      },
+      quizAttemptsStore
+    );
+
+    quizAttemptsStore = mergeQuizAttempts(quizAttemptsStore, [item]);
+    saveQuizAttemptsToDisk(quizAttemptsStore);
+
+    const leaderboard = aggregateQuizLeaderboard(quizAttemptsStore);
+    const gasUrl = getValidatedGasUrl('raw');
+    if (!gasUrl) {
+      return res.json({
+        ok: true,
+        configured: false,
+        synced: false,
+        item,
+        leaderboard,
+        message: 'Skor kuis tersimpan di server gereja.',
+      });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const upstream = await fetch(gasUrl, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'appendKuis',
+          writeToken: (process.env.GOOGLE_APPS_SCRIPT_WRITE_TOKEN || '').trim(),
+          updatedAt: new Date().toISOString(),
+          item,
+          row: quizAttemptToSheetRow(item),
+        }),
+      });
+      if (!upstream.ok) {
+        throw new Error(`HTTP ${upstream.status}`);
+      }
+      const upstreamJson = (await upstream.json().catch(() => ({ ok: true }))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (upstreamJson?.ok === false) {
+        throw new Error(upstreamJson.error || 'Apps Script menolak permintaan.');
+      }
+
+      portalCache = null;
+      return res.json({
+        ok: true,
+        configured: true,
+        synced: true,
+        item,
+        leaderboard,
+        message: 'Skor kuis tersimpan otomatis ke server & tab Kuis Google Sheets.',
+      });
+    } catch (err) {
+      console.warn(
+        'Kuis Google Sheets append failed:',
+        err instanceof Error ? err.message : 'Unknown error'
+      );
+      return res.json({
+        ok: true,
+        configured: true,
+        synced: false,
+        item,
+        leaderboard,
+        message: 'Skor kuis tersimpan di server gereja (Google Sheets sedang sibuk).',
       });
     } finally {
       clearTimeout(timer);
