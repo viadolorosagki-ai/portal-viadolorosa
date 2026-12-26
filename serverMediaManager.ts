@@ -216,7 +216,8 @@ export class ServerMediaManager {
     token: string;
     user: Omit<AdminUser, 'password'>;
   } | null {
-    const matched = this.adminUsers.find((u) => u.username === username.trim());
+    const normalizedUser = username.trim().toLowerCase();
+    const matched = this.adminUsers.find((u) => u.username.toLowerCase() === normalizedUser);
     if (!matched || !this.safeComparePassword(password, matched.password)) {
       return null;
     }

@@ -1,4 +1,5 @@
 import {
+  AdminUser,
   CasaosStorageSummary,
   GalleryItem,
   MediaCleanupLogEntry,
@@ -8,15 +9,24 @@ import {
 
 const MEDIA_TOKEN_KEY = 'gki_viadolorosa_media_token';
 
+// Keep an in-memory copy so authentication works even in WebViews/PWAs where sessionStorage is restricted.
+let inMemoryMediaToken = '';
+
 export function getMediaAdminToken(): string {
+  if (inMemoryMediaToken) return inMemoryMediaToken;
   try {
-    return sessionStorage.getItem(MEDIA_TOKEN_KEY) || '';
+    const stored = sessionStorage.getItem(MEDIA_TOKEN_KEY) || '';
+    if (stored) {
+      inMemoryMediaToken = stored;
+    }
+    return stored;
   } catch {
     return '';
   }
 }
 
 export function setMediaAdminToken(token: string): void {
+  inMemoryMediaToken = token || '';
   try {
     if (token) {
       sessionStorage.setItem(MEDIA_TOKEN_KEY, token);
@@ -28,48 +38,71 @@ export function setMediaAdminToken(token: string): void {
   }
 }
 
+function authHeaders(extra?: Record<string, string>): Record<string, string> {
+  const token = getMediaAdminToken();
+  const base: Record<string, string> = { ...(extra || {}) };
+  if (token) {
+    base.Authorization = `Bearer ${token}`;
+    base['x-media-token'] = token;
+  }
+  return base;
+}
+
 export async function loginAdminOnServer(
   username: string,
   password: string
-): Promise<{ ok: boolean; token?: string; error?: string }> {
+): Promise<{
+  ok: boolean;
+  token?: string;
+  user?: Omit<AdminUser, 'password'>;
+  status?: number;
+  offline?: boolean;
+  error?: string;
+}> {
   try {
     const res = await fetch('/api/admin/auth', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username: username.trim().toLowerCase(), password }),
     });
     const ct = res.headers.get('content-type') || '';
     if (!ct.includes('application/json')) {
-      return { ok: false, error: 'Server belum aktif.' };
+      return { ok: false, status: res.status, offline: true, error: 'Server belum aktif.' };
     }
-    const json = (await res.json()) as { ok?: boolean; token?: string; error?: string };
+    const json = (await res.json()) as {
+      ok?: boolean;
+      token?: string;
+      user?: Omit<AdminUser, 'password'>;
+      error?: string;
+    };
     if (res.ok && json.ok && json.token) {
       setMediaAdminToken(json.token);
-      return { ok: true, token: json.token };
+      return { ok: true, token: json.token, user: json.user, status: res.status };
     }
-    return { ok: false, error: json.error || 'Login gagal.' };
+    setMediaAdminToken('');
+    return { ok: false, status: res.status, error: json.error || 'Username atau kata sandi tidak sesuai.' };
   } catch {
-    return { ok: false, error: 'Gagal terhubung ke server.' };
+    return { ok: false, offline: true, error: 'Gagal terhubung ke server.' };
   }
 }
 
 export async function updateServerPasswords(
   updates: Partial<Record<'admin1' | 'admin2' | 'multimedia' | 'superuser', string>>
-): Promise<boolean> {
+): Promise<{ ok: boolean; status?: number; error?: string }> {
   const token = getMediaAdminToken();
-  if (!token) return false;
+  if (!token) {
+    return { ok: false, status: 401, error: 'Sesi server belum aktif. Silakan login ulang sebagai superuser.' };
+  }
   try {
     const res = await fetch('/api/admin/passwords', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(updates),
     });
-    return res.ok;
+    const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    return { ok: Boolean(res.ok && json.ok), status: res.status, error: json.error };
   } catch {
-    return false;
+    return { ok: false, error: 'Gagal menghubungi server.' };
   }
 }
 
@@ -87,14 +120,14 @@ export async function fetchServerSermons(): Promise<SermonAudioItem[]> {
 
 export async function uploadSermonAudio(formData: FormData): Promise<{
   ok: boolean;
+  status?: number;
   sermon?: SermonAudioItem;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch('/api/media/sermons/upload', {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    headers: authHeaders(),
     body: formData,
   });
   const json = (await res.json().catch(() => ({ ok: false, error: 'Respon tidak valid' }))) as {
@@ -105,20 +138,22 @@ export async function uploadSermonAudio(formData: FormData): Promise<{
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     sermon: json.sermon,
     message: json.message,
     error: json.error,
   };
 }
 
-export async function deleteServerSermon(id: string): Promise<{ ok: boolean; error?: string }> {
-  const token = getMediaAdminToken();
+export async function deleteServerSermon(
+  id: string
+): Promise<{ ok: boolean; status?: number; error?: string }> {
   const res = await fetch(`/api/media/sermons/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    headers: authHeaders(),
   });
   const json = (await res.json().catch(() => ({ ok: false }))) as { ok?: boolean; error?: string };
-  return { ok: Boolean(res.ok && json.ok), error: json.error };
+  return { ok: Boolean(res.ok && json.ok), status: res.status, error: json.error };
 }
 
 export async function fetchPublicServerGallery(): Promise<GalleryItem[]> {
@@ -135,16 +170,23 @@ export async function fetchPublicServerGallery(): Promise<GalleryItem[]> {
 
 export async function fetchGalleryFoldersAdmin(): Promise<{
   ok: boolean;
+  status?: number;
   folders: MediaFolderSummary[];
   storage: CasaosStorageSummary | null;
   error?: string;
 }> {
   const token = getMediaAdminToken();
   if (!token) {
-    return { ok: false, folders: [], storage: null, error: 'Sesi media belum aktif.' };
+    return {
+      ok: false,
+      status: 401,
+      folders: [],
+      storage: null,
+      error: 'Sesi server media belum aktif. Silakan login ulang di Dashboard.',
+    };
   }
   const res = await fetch('/api/media/gallery/folders', {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: authHeaders(),
   });
   const json = (await res.json().catch(() => ({ ok: false }))) as {
     ok?: boolean;
@@ -154,6 +196,7 @@ export async function fetchGalleryFoldersAdmin(): Promise<{
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: Array.isArray(json.folders) ? json.folders : [],
     storage: json.storage || null,
     error: json.error,
@@ -166,18 +209,15 @@ export async function createGalleryFolder(input: {
   dateLabel: string;
 }): Promise<{
   ok: boolean;
+  status?: number;
   folders?: MediaFolderSummary[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch('/api/media/gallery/folders', {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(input),
   });
   const json = (await res.json().catch(() => ({ ok: false }))) as {
@@ -189,6 +229,7 @@ export async function createGalleryFolder(input: {
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: json.folders,
     storage: json.storage,
     message: json.message,
@@ -240,12 +281,12 @@ export async function uploadFilesToStagingFolder(
   files: File[]
 ): Promise<{
   ok: boolean;
+  status?: number;
   folders?: MediaFolderSummary[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const formData = new FormData();
   for (const f of files) {
     const optimized = await optimizeImageForUpload(f);
@@ -255,7 +296,7 @@ export async function uploadFilesToStagingFolder(
     `/api/media/gallery/folders/${encodeURIComponent(folderName)}/staging`,
     {
       method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: authHeaders(),
       body: formData,
     }
   );
@@ -268,6 +309,7 @@ export async function uploadFilesToStagingFolder(
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: json.folders,
     storage: json.storage,
     message: json.message,
@@ -286,21 +328,18 @@ export async function publishStagingFilesToGallery(
   }
 ): Promise<{
   ok: boolean;
+  status?: number;
   folders?: MediaFolderSummary[];
   items?: GalleryItem[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch(
     `/api/media/gallery/folders/${encodeURIComponent(folderName)}/publish`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(input),
     }
   );
@@ -314,6 +353,7 @@ export async function publishStagingFilesToGallery(
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: json.folders,
     items: json.items,
     storage: json.storage,
@@ -327,21 +367,18 @@ export async function addYoutubeVideoToFolder(
   input: { youtubeUrl: string; title: string; category?: string; dateLabel?: string }
 ): Promise<{
   ok: boolean;
+  status?: number;
   folders?: MediaFolderSummary[];
   items?: GalleryItem[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch(
     `/api/media/gallery/folders/${encodeURIComponent(folderName)}/youtube`,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(input),
     }
   );
@@ -355,6 +392,7 @@ export async function addYoutubeVideoToFolder(
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: json.folders,
     items: json.items,
     storage: json.storage,
@@ -368,17 +406,17 @@ export async function deleteStagingFileOnServer(
   filename: string
 ): Promise<{
   ok: boolean;
+  status?: number;
   folders?: MediaFolderSummary[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch(
     `/api/media/gallery/folders/${encodeURIComponent(folderName)}/staging/${encodeURIComponent(filename)}`,
     {
       method: 'DELETE',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: authHeaders(),
     }
   );
   const json = (await res.json().catch(() => ({ ok: false }))) as {
@@ -390,6 +428,7 @@ export async function deleteStagingFileOnServer(
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: json.folders,
     storage: json.storage,
     message: json.message,
@@ -399,17 +438,17 @@ export async function deleteStagingFileOnServer(
 
 export async function emptyStagingFolderOnServer(folderName: string): Promise<{
   ok: boolean;
+  status?: number;
   folders?: MediaFolderSummary[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch(
     `/api/media/gallery/folders/${encodeURIComponent(folderName)}/empty-staging`,
     {
       method: 'POST',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: authHeaders(),
     }
   );
   const json = (await res.json().catch(() => ({ ok: false }))) as {
@@ -421,6 +460,7 @@ export async function emptyStagingFolderOnServer(folderName: string): Promise<{
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: json.folders,
     storage: json.storage,
     message: json.message,
@@ -433,18 +473,18 @@ export async function deletePublishedItemOnServer(
   itemId: string
 ): Promise<{
   ok: boolean;
+  status?: number;
   folders?: MediaFolderSummary[];
   items?: GalleryItem[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch(
     `/api/media/gallery/folders/${encodeURIComponent(folderName)}/published/${encodeURIComponent(itemId)}`,
     {
       method: 'DELETE',
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      headers: authHeaders(),
     }
   );
   const json = (await res.json().catch(() => ({ ok: false }))) as {
@@ -457,6 +497,7 @@ export async function deletePublishedItemOnServer(
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     folders: json.folders,
     items: json.items,
     storage: json.storage,
@@ -467,16 +508,16 @@ export async function deletePublishedItemOnServer(
 
 export async function triggerManualStagingCleanup(): Promise<{
   ok: boolean;
+  status?: number;
   log?: MediaCleanupLogEntry;
   folders?: MediaFolderSummary[];
   storage?: CasaosStorageSummary;
   message?: string;
   error?: string;
 }> {
-  const token = getMediaAdminToken();
   const res = await fetch('/api/media/cleanup', {
     method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    headers: authHeaders(),
   });
   const json = (await res.json().catch(() => ({ ok: false }))) as {
     ok?: boolean;
@@ -488,6 +529,7 @@ export async function triggerManualStagingCleanup(): Promise<{
   };
   return {
     ok: Boolean(res.ok && json.ok),
+    status: res.status,
     log: json.log,
     folders: json.folders,
     storage: json.storage,

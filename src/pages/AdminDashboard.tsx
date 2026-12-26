@@ -53,7 +53,11 @@ import {
   AdminGalleryFoldersPanel,
   AdminWartaSuaraPanel,
 } from '../components/AdminMultimediaPanels';
-import { loginAdminOnServer, updateServerPasswords } from '../services/mediaApi';
+import {
+  loginAdminOnServer,
+  setMediaAdminToken,
+  updateServerPasswords,
+} from '../services/mediaApi';
 
 export type AdminTab =
   | 'jadwal'
@@ -97,6 +101,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
 
   // Dashboard Navigation
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
@@ -187,21 +192,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTimeout(() => setFeedbackMsg(''), 3500);
   };
 
+  const handleSessionExpired = (msg?: string) => {
+    setMediaAdminToken('');
+    setLoginError(msg || 'Sesi server berakhir. Silakan login ulang.');
+    onLogout();
+  };
+
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const uname = username.trim();
-    const matched = state.users.find(
-      (u) => u.username === uname && u.password === password
-    );
-    if (!matched) {
-      setLoginError('Username atau kata sandi tidak sesuai.');
-      return;
-    }
+    if (!uname || !password) return;
+
+    setLoginBusy(true);
     setLoginError('');
-    // Obtain signed server media session token (works seamlessly with CasaOS Express server)
-    await loginAdminOnServer(uname, password);
-    setPassword('');
-    onLogin(matched);
+    try {
+      // Primary authority: verify credentials against the CasaOS Express server and obtain a signed token
+      const serverAuth = await loginAdminOnServer(uname, password);
+      if (serverAuth.ok && serverAuth.user) {
+        setPassword('');
+        onLogin({ ...serverAuth.user, password: '' } as AdminUser);
+        return;
+      }
+
+      // If the server responded and rejected the login (e.g. 401), never fall back to stale localStorage
+      if (!serverAuth.offline) {
+        setLoginError(serverAuth.error || 'Username atau kata sandi tidak sesuai.');
+        return;
+      }
+
+      // Offline / static preview fallback only
+      const matched = state.users.find(
+        (u) => u.username.toLowerCase() === uname.toLowerCase() && u.password === password
+      );
+      if (!matched) {
+        setLoginError('Username atau kata sandi tidak sesuai.');
+        return;
+      }
+      setPassword('');
+      onLogin(matched);
+    } finally {
+      setLoginBusy(false);
+    }
   };
 
   // Unauthenticated View -> Login Card
@@ -262,9 +293,10 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               type="submit"
-              className="w-full min-h-[46px] rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#D4AF37] dark:hover:bg-[#E5A93C] text-white dark:text-[#0B1120] text-sm font-semibold transition-colors cursor-pointer"
+              disabled={loginBusy}
+              className="w-full min-h-[46px] rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#D4AF37] dark:hover:bg-[#E5A93C] text-white dark:text-[#0B1120] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
             >
-              Masuk ke Dashboard
+              {loginBusy ? 'Memverifikasi...' : 'Masuk ke Dashboard'}
             </button>
           </form>
 
@@ -525,6 +557,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       notify('Kata sandi minimal 6 karakter.');
       return;
     }
+    const serverRes = await updateServerPasswords({ [targetUsername]: trimmed });
+    if (!serverRes.ok) {
+      notify(
+        serverRes.error ||
+          `Gagal memperbarui kata sandi ${targetUsername} di server.`
+      );
+      return;
+    }
     onUpdateState(
       (prev) => ({
         ...prev,
@@ -534,12 +574,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       }),
       'Users'
     );
-    await updateServerPasswords({ [targetUsername]: trimmed });
     if (targetUsername === 'admin1') setNewPwdAdmin1('');
     if (targetUsername === 'admin2') setNewPwdAdmin2('');
     if (targetUsername === 'multimedia') setNewPwdMultimedia('');
     if (targetUsername === 'superuser') setNewPwdSuper('');
-    notify(`Kata sandi untuk ${targetUsername} berhasil diperbarui.`);
+    notify(`Kata sandi untuk ${targetUsername} berhasil diperbarui di server.`);
   };
 
   const kspsForForm = getKspsByRayon(schRayon);
@@ -1281,6 +1320,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <AdminGalleryFoldersPanel
                 onPublicGallerySynced={(items) => onServerGalleryChange?.(items)}
                 onNotify={notify}
+                onSessionExpired={() =>
+                  handleSessionExpired('Sesi server berakhir. Silakan login ulang.')
+                }
               />
 
               <form
@@ -1375,6 +1417,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               sermons={sermons}
               onSermonsUpdated={(items) => onServerSermonsChange?.(items)}
               onNotify={notify}
+              onSessionExpired={() =>
+                handleSessionExpired('Sesi server berakhir. Silakan login ulang.')
+              }
             />
           )}
 

@@ -40,12 +40,14 @@ interface AdminWartaSuaraPanelProps {
   sermons: SermonAudioItem[];
   onSermonsUpdated: (nextSermons: SermonAudioItem[]) => void;
   onNotify: (msg: string) => void;
+  onSessionExpired?: () => void;
 }
 
 export const AdminWartaSuaraPanel: React.FC<AdminWartaSuaraPanelProps> = ({
   sermons,
   onSermonsUpdated,
   onNotify,
+  onSessionExpired,
 }) => {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<SermonAudioItem['category']>('Khotbah Minggu');
@@ -107,7 +109,11 @@ export const AdminWartaSuaraPanel: React.FC<AdminWartaSuaraPanelProps> = ({
 
       const res = await uploadSermonAudio(fd);
       if (!res.ok || !res.sermon) {
-        setErrorMsg(res.error || 'Gagal mengunggah rekaman ke server CasaOS.');
+        const msg = res.error || 'Gagal mengunggah rekaman ke server CasaOS.';
+        setErrorMsg(msg);
+        if (res.status === 401) {
+          onSessionExpired?.();
+        }
         return;
       }
 
@@ -131,7 +137,12 @@ export const AdminWartaSuaraPanel: React.FC<AdminWartaSuaraPanelProps> = ({
   const handleDeleteSermon = async (id: string) => {
     const res = await deleteServerSermon(id);
     if (!res.ok) {
-      onNotify(res.error || 'Gagal menghapus rekaman khotbah.');
+      const msg = res.error || 'Gagal menghapus rekaman khotbah.';
+      setErrorMsg(msg);
+      onNotify(msg);
+      if (res.status === 401) {
+        onSessionExpired?.();
+      }
       return;
     }
     const fresh = await fetchServerSermons();
@@ -275,7 +286,20 @@ export const AdminWartaSuaraPanel: React.FC<AdminWartaSuaraPanelProps> = ({
           </p>
         )}
 
-        {errorMsg && <p className="text-xs font-semibold text-rose-600">{errorMsg}</p>}
+        {errorMsg && (
+          <div className="rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 p-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">{errorMsg}</p>
+            {onSessionExpired && errorMsg.toLowerCase().includes('sesi') && (
+              <button
+                type="button"
+                onClick={onSessionExpired}
+                className="min-h-[32px] px-3 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                Login Ulang
+              </button>
+            )}
+          </div>
+        )}
 
         <button
           type="submit"
@@ -333,16 +357,19 @@ export const AdminWartaSuaraPanel: React.FC<AdminWartaSuaraPanelProps> = ({
 interface AdminGalleryFoldersPanelProps {
   onPublicGallerySynced: (items: GalleryItem[]) => void;
   onNotify: (msg: string) => void;
+  onSessionExpired?: () => void;
 }
 
 export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> = ({
   onPublicGallerySynced,
   onNotify,
+  onSessionExpired,
 }) => {
   const [folders, setFolders] = useState<MediaFolderSummary[]>([]);
   const [storage, setStorage] = useState<CasaosStorageSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [activeFolderName, setActiveFolderName] = useState<string>('');
+  const [sessionError, setSessionError] = useState('');
 
   // Create Folder Form
   const [newFolderName, setNewFolderName] = useState('');
@@ -365,11 +392,18 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
     try {
       const res = await fetchGalleryFoldersAdmin();
       if (res.ok) {
+        setSessionError('');
         setFolders(res.folders);
         setStorage(res.storage);
         if (!activeFolderName && res.folders.length > 0) {
           setActiveFolderName(res.folders[0].folderName);
         }
+      } else if (res.status === 401) {
+        setSessionError(
+          res.error || 'Sesi admin berakhir atau tidak memiliki izin. Silakan login ulang di Dashboard.'
+        );
+      } else if (res.error) {
+        setSessionError(res.error);
       }
     } finally {
       setLoading(false);
@@ -393,9 +427,12 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
         dateLabel: newFolderDate.trim(),
       });
       if (!res.ok) {
-        onNotify(res.error || 'Gagal membuat folder kegiatan.');
+        const msg = res.error || 'Gagal membuat folder kegiatan.';
+        if (res.status === 401) setSessionError(msg);
+        onNotify(msg);
         return;
       }
+      setSessionError('');
       if (res.folders) setFolders(res.folders);
       if (res.storage) setStorage(res.storage);
       const createdName =
@@ -419,9 +456,12 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
     try {
       const res = await uploadFilesToStagingFolder(activeFolder.folderName, Array.from(files));
       if (!res.ok) {
-        onNotify(res.error || 'Gagal mengunggah file.');
+        const msg = res.error || 'Gagal mengunggah file.';
+        if (res.status === 401) setSessionError(msg);
+        onNotify(msg);
         return;
       }
+      setSessionError('');
       if (res.folders) setFolders(res.folders);
       if (res.storage) setStorage(res.storage);
       onNotify(res.message || 'File tersimpan ke folder semua foto.');
@@ -448,9 +488,12 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
         dateLabel: activeFolder.dateLabel,
       });
       if (!res.ok) {
-        onNotify(res.error || 'Gagal menayangkan file ke Galeri.');
+        const msg = res.error || 'Gagal menayangkan file ke Galeri.';
+        if (res.status === 401) setSessionError(msg);
+        onNotify(msg);
         return;
       }
+      setSessionError('');
       if (res.folders) setFolders(res.folders);
       if (res.storage) setStorage(res.storage);
       if (res.items) onPublicGallerySynced(res.items);
@@ -474,9 +517,12 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
         dateLabel: activeFolder.dateLabel,
       });
       if (!res.ok) {
-        onNotify(res.error || 'Gagal menambahkan tautan YouTube.');
+        const msg = res.error || 'Gagal menambahkan tautan YouTube.';
+        if (res.status === 401) setSessionError(msg);
+        onNotify(msg);
         return;
       }
+      setSessionError('');
       if (res.folders) setFolders(res.folders);
       if (res.storage) setStorage(res.storage);
       if (res.items) onPublicGallerySynced(res.items);
@@ -493,6 +539,13 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
     setBusyAction(true);
     try {
       const res = await emptyStagingFolderOnServer(activeFolder.folderName);
+      if (!res.ok) {
+        const msg = res.error || 'Gagal mengosongkan folder semua foto.';
+        if (res.status === 401) setSessionError(msg);
+        onNotify(msg);
+        return;
+      }
+      setSessionError('');
       if (res.folders) setFolders(res.folders);
       if (res.storage) setStorage(res.storage);
       setSelectedStaging([]);
@@ -506,6 +559,13 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
     setBusyAction(true);
     try {
       const res = await triggerManualStagingCleanup();
+      if (!res.ok) {
+        const msg = res.error || 'Gagal menjalankan pembersihan 6 bulan.';
+        if (res.status === 401) setSessionError(msg);
+        onNotify(msg);
+        return;
+      }
+      setSessionError('');
       if (res.folders) setFolders(res.folders);
       if (res.storage) setStorage(res.storage);
       onNotify(res.message || 'Pemeriksaan 6 bulan selesai.');
@@ -516,6 +576,29 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
 
   return (
     <div className="space-y-6">
+      {sessionError && (
+        <div className="rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="w-5 h-5 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs font-bold text-rose-800 dark:text-rose-200">
+                Sesi Server Media Tidak Aktif
+              </p>
+              <p className="text-xs text-rose-700 dark:text-rose-300 mt-0.5">{sessionError}</p>
+            </div>
+          </div>
+          {onSessionExpired && (
+            <button
+              type="button"
+              onClick={onSessionExpired}
+              className="min-h-[38px] px-4 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+            >
+              Login Ulang
+            </button>
+          )}
+        </div>
+      )}
+
       {/* CasaOS Storage Monitor */}
       {storage && (
         <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-5 space-y-4">
@@ -819,6 +902,12 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
                                     activeFolder.folderName,
                                     sf.filename
                                   );
+                                  if (!res.ok) {
+                                    const msg = res.error || 'Gagal menghapus file.';
+                                    if (res.status === 401) setSessionError(msg);
+                                    onNotify(msg);
+                                    return;
+                                  }
                                   if (res.folders) setFolders(res.folders);
                                   if (res.storage) setStorage(res.storage);
                                 }}
@@ -901,6 +990,12 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
                                 activeFolder.folderName,
                                 uf.id
                               );
+                              if (!res.ok) {
+                                const msg = res.error || 'Gagal menghapus item dari Galeri.';
+                                if (res.status === 401) setSessionError(msg);
+                                onNotify(msg);
+                                return;
+                              }
                               if (res.folders) setFolders(res.folders);
                               if (res.items) onPublicGallerySynced(res.items);
                               if (res.storage) setStorage(res.storage);

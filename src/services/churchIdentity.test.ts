@@ -501,13 +501,22 @@ describe('ServerMediaManager folder isolation, 6-month semua foto cleanup & uplo
     try {
       const mgr = new ServerMediaManager(tmpDir);
 
-      // Multimedia user auth works with signed HMAC token
+      // Multimedia user auth works with signed HMAC token (including case-insensitive username)
       const badAuth = mgr.authenticateAdmin('multimedia', 'salah');
       assert.equal(badAuth, null);
-      const auth = mgr.authenticateAdmin('multimedia', 'viadolorosa-multimedia');
+      const auth = mgr.authenticateAdmin('Multimedia', 'viadolorosa-multimedia');
       assert.ok(auth);
+      assert.equal(auth.user.username, 'multimedia');
       assert.equal(auth.user.role, 'multimedia');
       assert.equal(mgr.verifyToken(auth.token)?.role, 'multimedia');
+      assert.equal(mgr.verifyToken(''), null);
+      assert.equal(mgr.verifyToken(`${auth.token}tampered`), null);
+
+      // Password update syncs immediately with server auth
+      mgr.updateAdminPasswords({ multimedia: 'baru-multimedia-2026' });
+      assert.equal(mgr.authenticateAdmin('multimedia', 'viadolorosa-multimedia'), null);
+      assert.ok(mgr.authenticateAdmin('  MULTIMEDIA  ', 'baru-multimedia-2026'));
+      mgr.updateAdminPasswords({ multimedia: 'viadolorosa-multimedia' });
 
       // Create activity folder (Natal Jemaat GKI Viadolorosa 28-12-2026) -> semua foto & upload
       const folderName = 'Natal Jemaat GKI Viadolorosa 28-12-2026';

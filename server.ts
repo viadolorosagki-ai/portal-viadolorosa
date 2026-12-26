@@ -95,6 +95,10 @@ function extractBearerOrQueryToken(req: Request): string {
   if (auth.startsWith('Bearer ')) {
     return auth.slice(7).trim();
   }
+  const headerToken = req.headers['x-media-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return headerToken.trim();
+  }
   const q = req.query.token;
   return typeof q === 'string' ? q.trim() : '';
 }
