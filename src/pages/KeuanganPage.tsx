@@ -55,7 +55,7 @@ const formatIDR = (val: number) =>
 export const KeuanganPage: React.FC<KeuanganPageProps> = ({
   finance,
   bankAccounts = DEFAULT_BANK_ACCOUNTS,
-  whatsappSecretariat = '6281248001956',
+  whatsappSecretariat = '6282355337793',
 }) => {
   const [activeTab, setActiveTab] = useState<'persembahan' | 'laporan'>('persembahan');
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -85,9 +85,9 @@ export const KeuanganPage: React.FC<KeuanganPageProps> = ({
 
     const message = `✨ KONFIRMASI PERSEMBAHAN DIGITAL — GKI VIADOLOROSA MALATIULUS\n\nKepada: Yth. Bendahara Majelis Jemaat GKI Viadolorosa Malatiulus\n\nNama Jemaat: ${donorName.trim()}\nRayon/KSP: ${rayonOrSector.trim() || '-'}\nJenis Persembahan: ${offeringType}\nRekening Tujuan: ${bankDestination}\nNominal: Rp ${amountInput.trim()}\nDoa / Pokok Syukur:\n"${prayerNote.trim() || 'Kiranya Tuhan Yesus memberkati pelayanan jemaat-Nya.'}"\n\n(Bukti transfer terlampir). Terima kasih. Tuhan Yesus memberkati!`;
 
-    window.open(
-      `https://api.whatsapp.com/send?phone=${whatsappSecretariat}&text=${encodeURIComponent(message)}`,
-      '_blank'
+    const cleanPhone = whatsappSecretariat.replace(/[^0-9]/g, '') || '6282355337793';
+    window.location.assign(
+      `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
     );
   };
 

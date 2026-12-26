@@ -1,9 +1,24 @@
-import { PortalState } from '../types';
+import { PortalState, ServiceRequestItem } from '../types';
 import { INITIAL_PORTAL_STATE } from '../data/initialData';
+import {
+  DEFAULT_WHATSAPP_SECRETARIAT,
+  LAYANAN_SHEET_HEADERS,
+  serviceRequestToSheetRow,
+} from './serviceRequestHelpers';
 
 const STORAGE_KEY = 'gki_viadolorosa_malatiulus_db_v3';
 const FONT_SCALE_KEY = 'gki_viadolorosa_malatiulus_font_scale';
 const THEME_KEY = 'gki_viadolorosa_malatiulus_theme';
+const ALLOWED_GAS_HOSTS = new Set(['script.google.com', 'script.googleusercontent.com']);
+
+function isValidGasUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' && ALLOWED_GAS_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 export function loadPortalState(): PortalState {
   try {
@@ -13,10 +28,14 @@ export function loadPortalState(): PortalState {
       return INITIAL_PORTAL_STATE;
     }
     const parsed = JSON.parse(raw) as Partial<PortalState>;
+    const mergedProfile = { ...INITIAL_PORTAL_STATE.profile, ...(parsed.profile || {}) };
+    if (!mergedProfile.whatsappSecretariat || mergedProfile.whatsappSecretariat === '6281248001956') {
+      mergedProfile.whatsappSecretariat = DEFAULT_WHATSAPP_SECRETARIAT;
+    }
     return {
       ...INITIAL_PORTAL_STATE,
       ...parsed,
-      profile: { ...INITIAL_PORTAL_STATE.profile, ...(parsed.profile || {}) },
+      profile: mergedProfile,
       liturgy: { ...INITIAL_PORTAL_STATE.liturgy, ...(parsed.liturgy || {}) },
       warta: { ...INITIAL_PORTAL_STATE.warta, ...(parsed.warta || {}) },
       finance: { ...INITIAL_PORTAL_STATE.finance, ...(parsed.finance || {}) },
@@ -26,6 +45,9 @@ export function loadPortalState(): PortalState {
       hymns: parsed.hymns?.length ? parsed.hymns : INITIAL_PORTAL_STATE.hymns,
       bibleBooks: parsed.bibleBooks?.length ? parsed.bibleBooks : INITIAL_PORTAL_STATE.bibleBooks,
       gallery: parsed.gallery?.length ? parsed.gallery : INITIAL_PORTAL_STATE.gallery,
+      serviceRequests: Array.isArray(parsed.serviceRequests)
+        ? parsed.serviceRequests
+        : INITIAL_PORTAL_STATE.serviceRequests,
       users: parsed.users?.length ? parsed.users : INITIAL_PORTAL_STATE.users,
     };
   } catch {
@@ -116,6 +138,7 @@ export async function pushStateToGoogleSheets(
         Keuangan: state.finance,
         Statistik: state.statistics,
         Galeri: state.gallery,
+        Layanan: state.serviceRequests || [],
         Users: state.users.map((u) => ({
           username: u.username,
           displayName: u.displayName,
@@ -159,7 +182,104 @@ function mapSheetDataToPortalState(rawData: Record<string, unknown>): Partial<Po
   if (rawData.Keuangan && typeof rawData.Keuangan === 'object') mapped.finance = rawData.Keuangan as PortalState['finance'];
   if (rawData.Statistik && typeof rawData.Statistik === 'object') mapped.statistics = rawData.Statistik as PortalState['statistics'];
   if (Array.isArray(rawData.Galeri)) mapped.gallery = rawData.Galeri as PortalState['gallery'];
+  if (Array.isArray(rawData.Layanan)) {
+    mapped.serviceRequests = rawData.Layanan as ServiceRequestItem[];
+  }
   return mapped;
+}
+
+export async function submitServiceRequestToSheets(
+  item: ServiceRequestItem,
+  gasWebAppUrl = ''
+): Promise<{ synced: boolean; message: string }> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return {
+      synced: false,
+      message: 'Offline — permohonan tersimpan lokal & membuka WhatsApp Sekretariat.',
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const res = await fetch('/api/layanan-submit', {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        category: item.category,
+        serviceType: item.serviceType || '',
+        applicantName: item.applicantName,
+        contactPhone: item.contactPhone,
+        wilayah: item.wilayah,
+        careLocation: item.careLocation || '',
+        details: item.details,
+      }),
+    });
+
+    if (res.ok) {
+      const json = (await res.json()) as {
+        synced?: boolean;
+        configured?: boolean;
+        message?: string;
+      };
+      if (json.synced) {
+        return {
+          synced: true,
+          message: json.message || 'Permohonan tersimpan otomatis ke tab Layanan Google Sheets.',
+        };
+      }
+      // If server .env is not configured, fall back to Admin-configured gasWebAppUrl below
+      if (json.configured) {
+        return {
+          synced: false,
+          message: json.message || 'Permohonan tersimpan lokal.',
+        };
+      }
+    }
+  } catch {
+    // Fall through to optional client GAS URL fallback
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const cleanGasUrl = gasWebAppUrl.trim();
+  if (!cleanGasUrl || !isValidGasUrl(cleanGasUrl)) {
+    return {
+      synced: false,
+      message: 'Tercatat di riwayat lokal portal & membuka WhatsApp Sekretariat.',
+    };
+  }
+
+  const gasController = new AbortController();
+  const gasTimer = setTimeout(() => gasController.abort(), 4500);
+  try {
+    const gasRes = await fetch(cleanGasUrl, {
+      method: 'POST',
+      signal: gasController.signal,
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'appendLayanan',
+        updatedAt: new Date().toISOString(),
+        item,
+        row: serviceRequestToSheetRow(item),
+      }),
+    });
+    if (!gasRes.ok) {
+      throw new Error(`HTTP ${gasRes.status}`);
+    }
+    return {
+      synced: true,
+      message: 'Permohonan tersimpan otomatis ke tab Layanan Google Sheets.',
+    };
+  } catch {
+    return {
+      synced: false,
+      message: 'Tercatat lokal, gagal terhubung ke Google Sheets saat ini.',
+    };
+  } finally {
+    clearTimeout(gasTimer);
+  }
 }
 
 export async function pullStateFromPortalServer(
@@ -261,12 +381,21 @@ export async function pullStateFromGoogleSheets(
 
 export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// Google Apps Script Web App untuk GKI VIADOLOROSA MALATIULUS
 // Folder Google Drive: GKI Viadolorosa Malatiulus
-// Tab Spreadsheet yang didukung: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri
+// Tab Spreadsheet yang didukung: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri, Layanan
 // Keamanan (Disarankan): Tambahkan Script Property "WRITE_TOKEN" di:
 // Project Settings -> Script Properties -> Add script property (Name: WRITE_TOKEN)
 // agar hanya permintaan resmi yang bisa menulis data via doPost.
 
 var READ_TABS = ['Jadwal', 'Warta', 'Liturgi', 'Keuangan', 'Statistik', 'Galeri'];
+var LAYANAN_HEADERS = ${JSON.stringify([...LAYANAN_SHEET_HEADERS])};
+
+function ensureLayananSheet(ss) {
+  var sheet = ss.getSheetByName('Layanan') || ss.insertSheet('Layanan');
+  if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, LAYANAN_HEADERS.length).setValues([LAYANAN_HEADERS]);
+  }
+  return sheet;
+}
 
 function doGet(e) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -278,6 +407,25 @@ function doGet(e) {
       try { result[name] = JSON.parse(raw); } catch (err) {}
     }
   });
+  var layananSheet = ss.getSheetByName('Layanan');
+  if (layananSheet && layananSheet.getLastRow() >= 2) {
+    var values = layananSheet.getRange(2, 1, layananSheet.getLastRow() - 1, 10).getValues();
+    result['Layanan'] = values.filter(function(r) { return r[0]; }).map(function(r) {
+      return {
+        id: String(r[0]),
+        createdAt: String(r[1] || ''),
+        category: String(r[2] || '').toLowerCase().indexOf('sakit') !== -1 ? 'sakit' : String(r[2] || '').toLowerCase().indexOf('sakramen') !== -1 ? 'sakramen' : 'doa',
+        categoryLabel: String(r[2] || ''),
+        serviceType: r[3] && r[3] !== '-' ? String(r[3]) : undefined,
+        applicantName: String(r[4] || ''),
+        contactPhone: String(r[5] || ''),
+        wilayah: String(r[6] || ''),
+        careLocation: r[7] && r[7] !== '-' ? String(r[7]) : undefined,
+        details: String(r[8] || ''),
+        status: String(r[9] || 'Baru')
+      };
+    });
+  }
   return ContentService
     .createTextOutput(JSON.stringify({ ok: true, data: result }))
     .setMimeType(ContentService.MimeType.JSON);
@@ -292,8 +440,37 @@ function doPost(e) {
       .setMimeType(ContentService.MimeType.JSON);
   }
   var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (payload.action === 'appendLayanan' && payload.item) {
+    var lSheet = ensureLayananSheet(ss);
+    var it = payload.item;
+    var row = Array.isArray(payload.row) ? payload.row : [
+      it.id || '', it.createdAt || '', it.categoryLabel || '', it.serviceType || '-',
+      it.applicantName || '', it.contactPhone || '', it.wilayah || '', it.careLocation || '-',
+      it.details || '', it.status || 'Baru'
+    ];
+    lSheet.appendRow(row);
+    return ContentService
+      .createTextOutput(JSON.stringify({ ok: true, action: 'appendLayanan', updatedAt: payload.updatedAt || new Date().toISOString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
   var data = payload.data || {};
   Object.keys(data).forEach(function(tabName) {
+    if (tabName === 'Layanan' && Array.isArray(data.Layanan)) {
+      var layananSheet = ss.getSheetByName('Layanan') || ss.insertSheet('Layanan');
+      layananSheet.clearContents();
+      layananSheet.getRange(1, 1, 1, LAYANAN_HEADERS.length).setValues([LAYANAN_HEADERS]);
+      if (data.Layanan.length > 0) {
+        var rows = data.Layanan.map(function(it) {
+          return [
+            it.id || '', it.createdAt || '', it.categoryLabel || '', it.serviceType || '-',
+            it.applicantName || '', it.contactPhone || '', it.wilayah || '', it.careLocation || '-',
+            it.details || '', it.status || 'Baru'
+          ];
+        });
+        layananSheet.getRange(2, 1, rows.length, LAYANAN_HEADERS.length).setValues(rows);
+      }
+      return;
+    }
     if (READ_TABS.indexOf(tabName) === -1) return;
     var sheet = ss.getSheetByName(tabName) || ss.insertSheet(tabName);
     sheet.clearContents();

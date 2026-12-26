@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Check, Download, Lock, Moon, Sun, X } from 'lucide-react';
-import { AdminUser, Hymn, PageId, PortalState } from './types';
+import { AdminUser, Hymn, PageId, PortalState, ServiceRequestItem } from './types';
 import {
   loadFontScale,
   loadPortalState,
@@ -12,7 +12,10 @@ import {
   savePortalState,
   saveThemePreference,
   pushStateToGoogleSheets,
+  submitServiceRequestToSheets,
 } from './services/storageSync';
+import { getCachedAccessToken } from './services/googleAuth';
+import { appendServiceRequestToSpreadsheet } from './services/googleSheetsApi';
 import {
   BottomNavigation,
   FooterBar,
@@ -246,6 +249,60 @@ export default function App() {
     []
   );
 
+  const handleSubmitServiceRequest = useCallback(
+    async (item: ServiceRequestItem): Promise<{ synced: boolean; message: string }> => {
+      setState((prev) => {
+        const next: PortalState = {
+          ...prev,
+          serviceRequests: [item, ...(prev.serviceRequests || [])].slice(0, 200),
+        };
+        savePortalState(next);
+        return next;
+      });
+
+      let result = await submitServiceRequestToSheets(item, state.syncConfig.gasWebAppUrl);
+
+      if (!result.synced && state.syncConfig.spreadsheetId) {
+        const token = getCachedAccessToken();
+        if (token) {
+          try {
+            await appendServiceRequestToSpreadsheet(
+              token,
+              state.syncConfig.spreadsheetId,
+              item
+            );
+            result = {
+              synced: true,
+              message: 'Permohonan tersimpan otomatis ke tab Layanan Google Sheet.',
+            };
+          } catch {
+            // Keep prior fallback message
+          }
+        }
+      }
+
+      if (result.synced) {
+        setState((prev) => {
+          const next: PortalState = {
+            ...prev,
+            syncConfig: {
+              ...prev.syncConfig,
+              lastSyncedAt: new Date().toLocaleString('id-ID'),
+              lastSyncStatus: 'success',
+              lastSyncMessage: result.message,
+            },
+          };
+          savePortalState(next);
+          return next;
+        });
+      }
+
+      showToast(result.message);
+      return result;
+    },
+    [state.syncConfig.gasWebAppUrl, state.syncConfig.spreadsheetId, showToast]
+  );
+
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
     const applySynced = (data: Partial<PortalState>, message: string) => {
@@ -432,6 +489,7 @@ export default function App() {
               <LayananPage
                 whatsappSecretariat={state.profile.whatsappSecretariat}
                 profile={state.profile}
+                onSubmitServiceRequest={handleSubmitServiceRequest}
               />
             )}
 

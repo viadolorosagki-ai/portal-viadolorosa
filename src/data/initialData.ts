@@ -12,7 +12,7 @@ export const INITIAL_PORTAL_STATE: PortalState = {
     weeklyVerseText:
       'Aku melayangkan mataku ke gunung-gunung; dari manakah akan datang pertolonganku? Pertolonganku ialah dari TUHAN, yang menjadikan langit dan bumi.',
     address: 'Malatiulus, Kota Sorong, Papua Barat Daya',
-    whatsappSecretariat: '6281248001956',
+    whatsappSecretariat: '6282355337793',
     email: 'sekretariat@gkiviadolorosamalatiulus.or.id',
     logoDriveUrl: '',
     mapsEmbedQuery: 'GKI Viadolorosa Malatiulus Sorong Papua Barat Daya',
@@ -419,4 +419,5 @@ export const INITIAL_PORTAL_STATE: PortalState = {
     lastSyncStatus: 'idle',
     lastSyncMessage: 'Penyimpanan lokal GKI Viadolorosa Malatiulus aktif (Offline-First siap).',
   },
+  serviceRequests: [],
 };

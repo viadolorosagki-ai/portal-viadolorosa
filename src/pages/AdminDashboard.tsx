@@ -6,6 +6,7 @@ import {
   CloudCog,
   Copy,
   FileText,
+  HeartHandshake,
   Image as ImageIcon,
   KeyRound,
   LogOut,
@@ -25,6 +26,7 @@ import {
   PortalState,
   ScheduleCategory,
   ScheduleItem,
+  ServiceRequestStatus,
   UnsurType,
 } from '../types';
 import { getKspsByRayon, WILAYAH_HIERARCHY } from '../data/wilayah';
@@ -32,6 +34,7 @@ import {
   GOOGLE_APPS_SCRIPT_TEMPLATE,
   pullStateFromGoogleSheets,
 } from '../services/storageSync';
+import { normalizeWhatsappPhone } from '../services/serviceRequestHelpers';
 import { GoogleSheetsSyncPanel } from '../components/GoogleSheetsSyncPanel';
 
 export type AdminTab =
@@ -39,6 +42,7 @@ export type AdminTab =
   | 'warta'
   | 'liturgi'
   | 'galeri'
+  | 'layanan'
   | 'keuangan'
   | 'statistik'
   | 'sync'
@@ -131,6 +135,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [newPwdAdmin1, setNewPwdAdmin1] = useState('');
   const [newPwdAdmin2, setNewPwdAdmin2] = useState('');
   const [newPwdSuper, setNewPwdSuper] = useState('');
+  const [waSecretariatInput, setWaSecretariatInput] = useState(
+    state.profile.whatsappSecretariat || '6282355337793'
+  );
 
   const notify = (msg: string) => {
     setFeedbackMsg(msg);
@@ -242,6 +249,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'warta', label: 'Warta Jemaat', icon: FileText },
     { id: 'liturgi', label: 'Tata Ibadah', icon: ScrollText },
     { id: 'galeri', label: 'Galeri Foto', icon: ImageIcon },
+    { id: 'layanan', label: 'Layanan Jemaat', icon: HeartHandshake },
     { id: 'keuangan', label: 'Laporan Keuangan', icon: Wallet, superOnly: true },
     { id: 'statistik', label: 'Data Statistik', icon: BarChart3, superOnly: true },
     { id: 'sync', label: 'Sync Sheets & Drive', icon: CloudCog, superOnly: true },
@@ -1552,6 +1560,110 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
           )}
 
+          {/* TAB: LAYANAN JEMAAT MASUK */}
+          {activeTab === 'layanan' && (
+            <div className="space-y-4">
+              <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-lg font-bold text-[#C2410C] dark:text-white">
+                    Daftar Permohonan Layanan Jemaat ({(state.serviceRequests || []).length})
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Permohonan Doa, Jemaat Sakit, dan Pendaftaran Sakramen otomatis masuk ke sini dan tab <strong className="text-slate-700 dark:text-slate-200">Layanan</strong> Google Sheets. Tujuan WhatsApp Sekretariat: <span className="font-mono-num font-semibold">+{normalizeWhatsappPhone(state.profile.whatsappSecretariat)}</span>.
+                  </p>
+                </div>
+              </div>
+
+              {(state.serviceRequests || []).length === 0 ? (
+                <div className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                  Belum ada permohonan jemaat yang dikirim dari perangkat ini atau ditarik dari Google Sheets.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {(state.serviceRequests || []).map((req) => (
+                    <div
+                      key={req.id}
+                      className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-5 space-y-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-md bg-[#C2410C]/10 text-[#C2410C] dark:bg-[#D4AF37]/20 dark:text-[#E5A93C]">
+                            {req.categoryLabel}
+                            {req.serviceType ? ` · ${req.serviceType}` : ''}
+                          </span>
+                          <span className="text-xs text-slate-500 dark:text-slate-400">
+                            {req.createdAt}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <select
+                            aria-label={`Status permohonan ${req.applicantName}`}
+                            value={req.status}
+                            onChange={(e) => {
+                              const nextStatus = e.target.value as ServiceRequestStatus;
+                              onUpdateState(
+                                (prev) => ({
+                                  ...prev,
+                                  serviceRequests: (prev.serviceRequests || []).map((r) =>
+                                    r.id === req.id ? { ...r, status: nextStatus } : r
+                                  ),
+                                }),
+                                'Layanan'
+                              );
+                              notify(`Status permohonan ${req.applicantName} diubah ke ${nextStatus}.`);
+                            }}
+                            className="min-h-[34px] px-2.5 rounded-lg bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-xs font-semibold"
+                          >
+                            <option value="Baru">Baru</option>
+                            <option value="Diproses">Diproses</option>
+                            <option value="Selesai">Selesai</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateState(
+                                (prev) => ({
+                                  ...prev,
+                                  serviceRequests: (prev.serviceRequests || []).filter(
+                                    (r) => r.id !== req.id
+                                  ),
+                                }),
+                                'Layanan'
+                              );
+                              notify('Permohonan dihapus.');
+                            }}
+                            className="p-2 rounded-lg text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                            aria-label="Hapus permohonan"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white">
+                        {req.applicantName}{' '}
+                        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
+                          ({req.wilayah} · WA: {req.contactPhone})
+                        </span>
+                      </div>
+
+                      {req.careLocation && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300">
+                          <strong>Lokasi Perawatan / RS:</strong> {req.careLocation}
+                        </p>
+                      )}
+
+                      <p className="text-xs text-slate-700 dark:text-slate-200 whitespace-pre-line bg-slate-50 dark:bg-[#0B1120] p-3 rounded-xl border border-slate-100 dark:border-slate-800">
+                        {req.details}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* SUPERUSER ONLY: SYNC GOOGLE SHEETS & DRIVE */}
           {activeTab === 'sync' && isSuperUser && (
             <div className="space-y-6">
@@ -1568,7 +1680,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   Setiap perubahan di Dashboard Admin otomatis tersimpan ke{' '}
                   <strong>LocalStorage</strong> perangkat (zero-latency). Anda juga dapat menautkan{' '}
-                  <strong>Google Apps Script Web App</strong> (tab: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri, Users) untuk sinkronisasi otomatis tanpa login Google.
+                  <strong>Google Apps Script Web App</strong> (tab: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri, Layanan, Users) untuk sinkronisasi otomatis tanpa login Google.
                 </p>
 
                 <div>
@@ -1711,6 +1823,40 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
                 ))}
+              </div>
+
+              <div className="pt-5 border-t border-slate-200 dark:border-slate-800 space-y-3">
+                <h3 className="font-display text-base font-bold text-[#C2410C] dark:text-white">
+                  Nomor WhatsApp Admin / Sekretariat Jemaat
+                </h3>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="tel"
+                    value={waSecretariatInput}
+                    onChange={(e) => setWaSecretariatInput(e.target.value)}
+                    placeholder="Contoh: +6282355337793"
+                    className="flex-1 min-h-[42px] px-3 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-sm font-mono-num"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const normalized = normalizeWhatsappPhone(waSecretariatInput);
+                      setWaSecretariatInput(normalized);
+                      onUpdateState(
+                        (prev) => ({
+                          ...prev,
+                          profile: { ...prev.profile, whatsappSecretariat: normalized },
+                        }),
+                        undefined
+                      );
+                      notify(`Nomor WhatsApp Sekretariat diperbarui ke +${normalized}.`);
+                    }}
+                    className="min-h-[42px] px-4 rounded-xl bg-[#C2410C] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Save className="w-4 h-4" />
+                    <span>Simpan Nomor WA</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}

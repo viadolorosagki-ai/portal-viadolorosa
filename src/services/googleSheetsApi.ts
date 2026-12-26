@@ -1,6 +1,10 @@
-import { Hymn, HymnBook, PortalState } from '../types';
+import { Hymn, HymnBook, PortalState, ServiceRequestItem } from '../types';
 import { APP_IDENTITY } from './churchIdentity';
 import { moveFileToFolder } from './googleDriveApi';
+import {
+  LAYANAN_SHEET_HEADERS,
+  serviceRequestToSheetRow,
+} from './serviceRequestHelpers';
 
 const SHEETS_API_BASE = 'https://sheets.googleapis.com/v4/spreadsheets';
 
@@ -11,6 +15,7 @@ const TAB_TITLES = [
   'Keuangan',
   'Statistik',
   'Galeri',
+  'Layanan',
   'Users',
   '_SyncSnapshot',
 ];
@@ -131,6 +136,11 @@ function buildSheetValueRanges(state: PortalState) {
     ]),
   ];
 
+  const layananRows: (string | number)[][] = [
+    [...LAYANAN_SHEET_HEADERS],
+    ...(state.serviceRequests || []).map((req) => serviceRequestToSheetRow(req)),
+  ];
+
   const usersRows: (string | number)[][] = [
     ['Username', 'Nama Tampilan', 'Jabatan / Peran', 'Role'],
     ...state.users.map((u) => [u.username, u.displayName, u.roleTitle, u.role]),
@@ -143,6 +153,7 @@ function buildSheetValueRanges(state: PortalState) {
     finance: state.finance,
     statistics: state.statistics,
     gallery: state.gallery,
+    serviceRequests: state.serviceRequests || [],
   };
 
   const snapshotJson = JSON.stringify(snapshotPayload);
@@ -165,6 +176,7 @@ function buildSheetValueRanges(state: PortalState) {
     { range: 'Keuangan!A1', values: keuanganRows },
     { range: 'Statistik!A1', values: statistikRows },
     { range: 'Galeri!A1', values: galeriRows },
+    { range: 'Layanan!A1', values: layananRows },
     { range: 'Users!A1', values: usersRows },
     { range: '_SyncSnapshot!A1', values: snapshotRows },
   ];
@@ -298,6 +310,77 @@ export async function syncAllDataToSpreadsheet(
   if (!updateRes.ok) {
     const errText = await updateRes.text();
     throw new Error(`Gagal menulis data ke Google Sheet (${updateRes.status}): ${errText}`);
+  }
+}
+
+export async function appendServiceRequestToSpreadsheet(
+  accessToken: string,
+  spreadsheetId: string,
+  item: ServiceRequestItem
+): Promise<void> {
+  const metaRes = await fetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}?fields=sheets.properties.title`,
+    {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    }
+  );
+
+  if (!metaRes.ok) {
+    const errText = await metaRes.text();
+    throw new Error(`Tidak dapat mengakses spreadsheet (${metaRes.status}): ${errText}`);
+  }
+
+  const metaJson = (await metaRes.json()) as {
+    sheets?: { properties?: { title?: string } }[];
+  };
+  const existingTitles = new Set(
+    (metaJson.sheets || []).map((s) => s.properties?.title).filter(Boolean)
+  );
+
+  if (!existingTitles.has('Layanan')) {
+    await fetch(`${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}:batchUpdate`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        requests: [{ addSheet: { properties: { title: 'Layanan' } } }],
+      }),
+    });
+
+    await fetch(
+      `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/Layanan!A1:J1?valueInputOption=USER_ENTERED`,
+      {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          values: [[...LAYANAN_SHEET_HEADERS]],
+        }),
+      }
+    );
+  }
+
+  const appendRes = await fetch(
+    `${SHEETS_API_BASE}/${encodeURIComponent(spreadsheetId)}/values/Layanan!A:J:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        values: [serviceRequestToSheetRow(item)],
+      }),
+    }
+  );
+
+  if (!appendRes.ok) {
+    const errText = await appendRes.text();
+    throw new Error(`Gagal menyimpan permohonan ke Google Sheet (${appendRes.status}): ${errText}`);
   }
 }
 

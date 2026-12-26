@@ -19,6 +19,13 @@ import {
   WILAYAH_HIERARCHY,
 } from '../data/wilayah';
 import { INITIAL_PORTAL_STATE } from '../data/initialData';
+import {
+  buildServiceRequestItem,
+  DEFAULT_WHATSAPP_SECRETARIAT,
+  LAYANAN_SHEET_HEADERS,
+  normalizeWhatsappPhone,
+  serviceRequestToSheetRow,
+} from './serviceRequestHelpers';
 
 describe('APP_IDENTITY rebrand invariants', () => {
   it('uses GKI Viadolorosa Malatiulus across all identifiers', () => {
@@ -156,5 +163,44 @@ describe('googleDriveApi pure query helpers', () => {
     assert.equal(extractDriveFileId('1234567890abcdef'), '1234567890abcdef');
     assert.equal(extractDriveFileId('short'), '');
     assert.equal(extractDriveFileId('   '), '');
+  });
+});
+
+describe('serviceRequestHelpers and secretariat WhatsApp defaults', () => {
+  it('uses +6282355337793 as default secretariat WhatsApp', () => {
+    assert.equal(DEFAULT_WHATSAPP_SECRETARIAT, '6282355337793');
+    assert.equal(INITIAL_PORTAL_STATE.profile.whatsappSecretariat, '6282355337793');
+    assert.equal(normalizeWhatsappPhone('+62 823-5533-7793'), '6282355337793');
+    assert.equal(normalizeWhatsappPhone('082355337793'), '6282355337793');
+    assert.equal(normalizeWhatsappPhone('   '), '6282355337793');
+  });
+
+  it('builds structured ServiceRequestItem and Google Sheets row', () => {
+    const fixedDate = new Date('2026-12-26T10:15:00+09:00');
+    const item = buildServiceRequestItem(
+      {
+        category: 'sakit',
+        applicantName: 'Ibu Marta Kambuaya',
+        contactPhone: '081248009999',
+        wilayah: 'Rayon IV · KSP 3',
+        careLocation: 'RSUD Sele Be Solu Ruang Anggrek',
+        details: 'Mohon dukungan doa pemulihan pasca operasi.',
+      },
+      fixedDate
+    );
+
+    assert.equal(item.category, 'sakit');
+    assert.equal(item.categoryLabel, 'Laporan Jemaat Sakit');
+    assert.equal(item.careLocation, 'RSUD Sele Be Solu Ruang Anggrek');
+    assert.equal(item.serviceType, undefined);
+    assert.equal(item.status, 'Baru');
+
+    const row = serviceRequestToSheetRow(item);
+    assert.equal(row.length, LAYANAN_SHEET_HEADERS.length);
+    assert.equal(row[2], 'Laporan Jemaat Sakit');
+    assert.equal(row[4], 'Ibu Marta Kambuaya');
+    assert.equal(row[6], 'Rayon IV · KSP 3');
+    assert.equal(row[7], 'RSUD Sele Be Solu Ruang Anggrek');
+    assert.equal(row[9], 'Baru');
   });
 });

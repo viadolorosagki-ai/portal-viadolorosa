@@ -4,6 +4,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
+import {
+  buildServiceRequestItem,
+  serviceRequestToSheetRow,
+} from './src/services/serviceRequestHelpers';
 
 dotenv.config();
 
@@ -26,14 +30,16 @@ interface PortalCacheEntry {
 let portalCache: PortalCacheEntry | null = null;
 let lastAttemptAt = 0;
 
-function getValidatedGasUrl(): string | null {
+function getValidatedGasUrl(action: 'pull' | 'raw' = 'pull'): string | null {
   const raw = (process.env.GOOGLE_APPS_SCRIPT_URL || '').trim();
   if (!raw) return null;
   try {
     const parsed = new URL(raw);
     if (parsed.protocol !== 'https:') return null;
     if (!ALLOWED_GAS_HOSTS.has(parsed.hostname.toLowerCase())) return null;
-    parsed.searchParams.set('action', 'pull');
+    if (action === 'pull') {
+      parsed.searchParams.set('action', 'pull');
+    }
     return parsed.toString();
   } catch {
     return null;
@@ -212,6 +218,106 @@ async function startServer() {
         configured: true,
         data: null,
         message: 'Gagal menghubungi Google Apps Script saat ini.',
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+
+  // Auto-save Layanan Jemaat submissions directly to Google Sheets via Google Apps Script
+  app.post('/api/layanan-submit', async (req, res) => {
+    const body = req.body as Record<string, unknown> | undefined;
+    const rawCategory = typeof body?.category === 'string' ? body.category.trim() : '';
+    if (rawCategory !== 'doa' && rawCategory !== 'sakit' && rawCategory !== 'sakramen') {
+      return res.status(400).json({ ok: false, error: 'Kategori layanan tidak valid.' });
+    }
+
+    const applicantName = typeof body?.applicantName === 'string' ? body.applicantName.trim() : '';
+    const contactPhone = typeof body?.contactPhone === 'string' ? body.contactPhone.trim() : '';
+    const details = typeof body?.details === 'string' ? body.details.trim() : '';
+    const wilayah = typeof body?.wilayah === 'string' ? body.wilayah.trim() : 'Rayon I · KSP 1';
+    const serviceType = typeof body?.serviceType === 'string' ? body.serviceType.trim() : '';
+    const careLocation = typeof body?.careLocation === 'string' ? body.careLocation.trim() : '';
+
+    if (!applicantName || !contactPhone || !details) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Nama pemohon, nomor kontak, dan keterangan permohonan wajib diisi.',
+      });
+    }
+    if (rawCategory === 'sakit' && !careLocation) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Lokasi perawatan / RS wajib diisi untuk laporan jemaat sakit.',
+      });
+    }
+
+    const item = buildServiceRequestItem({
+      category: rawCategory,
+      serviceType,
+      applicantName,
+      contactPhone,
+      wilayah,
+      careLocation,
+      details,
+    });
+
+    const gasUrl = getValidatedGasUrl('raw');
+    if (!gasUrl) {
+      return res.json({
+        ok: true,
+        configured: false,
+        synced: false,
+        item,
+        message: 'Tersimpan lokal. URL Google Apps Script belum dipasang di server.',
+      });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const upstream = await fetch(gasUrl, {
+        method: 'POST',
+        signal: controller.signal,
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'appendLayanan',
+          writeToken: (process.env.GOOGLE_APPS_SCRIPT_WRITE_TOKEN || '').trim(),
+          updatedAt: new Date().toISOString(),
+          item,
+          row: serviceRequestToSheetRow(item),
+        }),
+      });
+      if (!upstream.ok) {
+        throw new Error(`HTTP ${upstream.status}`);
+      }
+      const upstreamJson = (await upstream.json().catch(() => ({ ok: true }))) as {
+        ok?: boolean;
+        error?: string;
+      };
+      if (upstreamJson?.ok === false) {
+        throw new Error(upstreamJson.error || 'Apps Script menolak permintaan.');
+      }
+
+      portalCache = null;
+      return res.json({
+        ok: true,
+        configured: true,
+        synced: true,
+        item,
+        message: 'Permohonan tersimpan otomatis ke tab Layanan Google Sheets.',
+      });
+    } catch (err) {
+      console.warn(
+        'Layanan Google Sheets append failed:',
+        err instanceof Error ? err.message : 'Unknown error'
+      );
+      return res.status(502).json({
+        ok: false,
+        configured: true,
+        synced: false,
+        item,
+        message: 'Gagal mengirim ke Google Sheets saat ini, data tetap tercatat lokal.',
       });
     } finally {
       clearTimeout(timer);

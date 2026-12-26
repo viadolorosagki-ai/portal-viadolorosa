@@ -11,12 +11,19 @@ import {
   X,
 } from 'lucide-react';
 import { getAllWilayahOptions } from '../data/wilayah';
-import { ChurchProfileData } from '../types';
+import { ChurchProfileData, ServiceRequestItem } from '../types';
 import { ChurchIdentityDocs } from '../components/ChurchIdentityDocs';
+import {
+  buildServiceRequestItem,
+  normalizeWhatsappPhone,
+} from '../services/serviceRequestHelpers';
 
 interface LayananPageProps {
   whatsappSecretariat: string;
   profile: ChurchProfileData;
+  onSubmitServiceRequest?: (
+    item: ServiceRequestItem
+  ) => Promise<{ synced: boolean; message: string }>;
 }
 
 type ServiceTab = 'doa' | 'sakit' | 'sakramen' | 'dokumen' | 'identitas';
@@ -150,7 +157,11 @@ const FORM_DOWNLOADS: FormDownloadItem[] = [
   },
 ];
 
-export const LayananPage: React.FC<LayananPageProps> = ({ whatsappSecretariat, profile }) => {
+export const LayananPage: React.FC<LayananPageProps> = ({
+  whatsappSecretariat,
+  profile,
+  onSubmitServiceRequest,
+}) => {
   const [activeTab, setActiveTab] = useState<ServiceTab>('doa');
   const [nama, setNama] = useState('');
   const [kontak, setKontak] = useState('');
@@ -159,9 +170,13 @@ export const LayananPage: React.FC<LayananPageProps> = ({ whatsappSecretariat, p
   const [detail, setDetail] = useState('');
   const [lokasiSakit, setLokasiSakit] = useState('');
   const [copied, setCopied] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [saveNotice, setSaveNotice] = useState('');
 
   const [activeModalForm, setActiveModalForm] = useState<FormDownloadItem | null>(null);
   const [modalCopied, setModalCopied] = useState(false);
+
+  const waPhone = normalizeWhatsappPhone(whatsappSecretariat);
 
   const buildMessage = () => {
     const header =
@@ -191,10 +206,34 @@ export const LayananPage: React.FC<LayananPageProps> = ({ whatsappSecretariat, p
     return lines.join('\n');
   };
 
-  const handleSubmitWhatsApp = (e: React.FormEvent) => {
+  const handleSubmitWhatsApp = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
+    if (activeTab !== 'doa' && activeTab !== 'sakit' && activeTab !== 'sakramen') return;
+
+    setSubmitting(true);
+    setSaveNotice('Menyimpan data ke tab Layanan Google Sheets...');
+
+    const item = buildServiceRequestItem({
+      category: activeTab,
+      serviceType: activeTab === 'sakramen' ? jenisSakramen : undefined,
+      applicantName: nama,
+      contactPhone: kontak,
+      wilayah,
+      careLocation: activeTab === 'sakit' ? lokasiSakit : undefined,
+      details: detail,
+    });
+
+    try {
+      if (onSubmitServiceRequest) {
+        const res = await onSubmitServiceRequest(item);
+        setSaveNotice(res.message);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+
     const message = buildMessage();
-    const waPhone = whatsappSecretariat.replace(/[^0-9]/g, '') || '6281248001956';
     const url = `https://wa.me/${waPhone}?text=${encodeURIComponent(message)}`;
     window.location.assign(url);
   };
@@ -454,13 +493,22 @@ export const LayananPage: React.FC<LayananPageProps> = ({ whatsappSecretariat, p
             />
           </div>
 
+          {saveNotice && (
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 px-3.5 py-2.5 text-xs font-medium text-emerald-800 dark:text-emerald-200">
+              {saveNotice}
+            </div>
+          )}
+
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
             <button
               type="submit"
-              className="flex-1 min-h-[46px] px-5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#D4AF37] dark:hover:bg-[#E5A93C] text-white dark:text-[#0B1120] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={submitting}
+              className="flex-1 min-h-[46px] px-5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#D4AF37] dark:hover:bg-[#E5A93C] text-white dark:text-[#0B1120] text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
-              <span>Kirim ke WhatsApp Sekretariat</span>
+              <span>
+                {submitting ? 'Menyimpan & Membuka WhatsApp...' : 'Kirim ke WhatsApp Sekretariat'}
+              </span>
             </button>
 
             <button
@@ -481,6 +529,10 @@ export const LayananPage: React.FC<LayananPageProps> = ({ whatsappSecretariat, p
               )}
             </button>
           </div>
+
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            Saat dikirim, permohonan otomatis tercatat ke tab <strong className="text-slate-700 dark:text-slate-200">Layanan</strong> Google Sheets dan diteruskan ke WhatsApp Sekretariat (<span className="font-mono-num">+{waPhone}</span>).
+          </p>
         </form>
       )}
 

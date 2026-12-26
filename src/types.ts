@@ -241,6 +241,24 @@ export interface MemberCardData {
   issuedDate: string;
 }
 
+export type ServiceRequestCategory = 'doa' | 'sakit' | 'sakramen';
+
+export type ServiceRequestStatus = 'Baru' | 'Diproses' | 'Selesai';
+
+export interface ServiceRequestItem {
+  id: string;
+  createdAt: string;
+  category: ServiceRequestCategory;
+  categoryLabel: string;
+  serviceType?: string;
+  applicantName: string;
+  contactPhone: string;
+  wilayah: string;
+  careLocation?: string;
+  details: string;
+  status: ServiceRequestStatus;
+}
+
 export interface SyncConfig {
   gasWebAppUrl: string;
   driveFolderUrl: string;
@@ -265,6 +283,7 @@ export interface PortalState {
   finance: FinanceData;
   statistics: StatisticsData;
   gallery: GalleryItem[];
+  serviceRequests: ServiceRequestItem[];
   users: AdminUser[];
   syncConfig: SyncConfig;
 }
