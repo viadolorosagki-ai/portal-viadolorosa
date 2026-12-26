@@ -186,7 +186,7 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
   };
 
   const handleShareSermon = async (sermon: SermonAudioItem) => {
-    const text = `🎙️ WARTA SUARA VIADOLOROSA — GKI VIADOLOROSA MALATIULUS (KLASIS SORONG)\n\n*${sermon.title}*\nPelayan Firman: ${sermon.preacher}\nNats Alkitab: ${sermon.scripture}\nTanggal: ${sermon.dateLabel}\nDurasi: ${sermon.durationLabel}\n\nRingkasan:\n${sermon.description}\n\nPoin-poin Khotbah:\n${sermon.keyPoints.map((p, idx) => `${idx + 1}. ${p}`).join('\n')}\n\nDengarkan melalui Database GKI Viadolorosa Malatiulus. Tuhan Yesus memberkati!`;
+    const text = `🎙️ WARTA SUARA VIADOLOROSA — GKI VIADOLOROSA MALATIULUS (KLASIS SORONG)\n\n*${sermon.title}*\nPelayan Firman: ${sermon.preacher}\nNats Alkitab: ${sermon.scripture}\nTanggal: ${sermon.dateLabel}\nDurasi: ${sermon.durationLabel}\n\nRingkasan:\n${sermon.description}\n\nPoin-poin Khotbah:\n${sermon.keyPoints.map((p, idx) => `${idx + 1}. ${p}`).join('\n')}\n\nDengarkan melalui GKI Viadolorosa Malatiulus. Tuhan Yesus memberkati!`;
 
     if (navigator.share) {
       try {

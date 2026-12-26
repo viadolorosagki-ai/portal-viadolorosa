@@ -153,7 +153,7 @@ export function exportHymnsToFile(
   if (format === 'json') {
     content = JSON.stringify(
       {
-        source: 'Database GKI Viadolorosa Malatiulus — Klasis Sorong',
+        source: 'GKI Viadolorosa Malatiulus — Klasis Sorong',
         scope: scope === 'ALL' ? 'Semua 5 Buku Kidung Pujian' : BOOK_FULL_NAMES[scope],
         totalHymns: filtered.length,
         hymns: filtered,

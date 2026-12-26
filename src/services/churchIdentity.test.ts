@@ -22,14 +22,15 @@ import { INITIAL_PORTAL_STATE } from '../data/initialData';
 
 describe('APP_IDENTITY rebrand invariants', () => {
   it('uses GKI Viadolorosa Malatiulus across all identifiers', () => {
-    assert.equal(APP_IDENTITY.appTitle, 'Database GKI Viadolorosa Malatiulus');
+    assert.equal(APP_IDENTITY.appTitle, 'GKI Viadolorosa Malatiulus');
     assert.equal(APP_IDENTITY.churchName, 'GKI VIADOLOROSA MALATIULUS');
-    assert.equal(APP_IDENTITY.driveFolderName, 'Database GKI Viadolorosa Malatiulus');
-    assert.equal(DEFAULT_DRIVE_FOLDER_NAME, 'Database GKI Viadolorosa Malatiulus');
+    assert.equal(APP_IDENTITY.driveFolderName, 'GKI Viadolorosa Malatiulus');
+    assert.equal(DEFAULT_DRIVE_FOLDER_NAME, 'GKI Viadolorosa Malatiulus');
     assert.ok(APP_IDENTITY.storagePrefix.includes('viadolorosa_malatiulus'));
     assert.ok(APP_IDENTITY.androidPackageId.includes('viadolorosamalatiulus'));
 
     const serialized = JSON.stringify(APP_IDENTITY).toLowerCase();
+    assert.equal(serialized.includes('database gki viadolorosa malatiulus'), false);
     assert.equal(serialized.includes('efata'), false);
     assert.equal(serialized.includes('malanu'), false);
   });

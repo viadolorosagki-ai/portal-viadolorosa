@@ -1,14 +1,14 @@
 import { ChurchProfileData, MemberCardData } from '../types';
 
 export const APP_IDENTITY = {
-  appTitle: 'Database GKI Viadolorosa Malatiulus',
+  appTitle: 'GKI Viadolorosa Malatiulus',
   shortTitle: 'Viadolorosa',
   churchName: 'GKI VIADOLOROSA MALATIULUS',
   churchDisplayName: 'GKI Viadolorosa Malatiulus',
   synodName: 'Gereja Kristen Injili di Tanah Papua',
   klasisName: 'Klasis Sorong',
-  driveFolderName: 'Database GKI Viadolorosa Malatiulus',
-  mainSpreadsheetPrefix: 'Database GKI Viadolorosa Malatiulus',
+  driveFolderName: 'GKI Viadolorosa Malatiulus',
+  mainSpreadsheetPrefix: 'GKI Viadolorosa Malatiulus',
   hymnsSpreadsheetPrefix: 'Kidung Pujian GKI Viadolorosa Malatiulus',
   storagePrefix: 'gki_viadolorosa_malatiulus',
   androidPackageId: 'id.my.viadolorosamalatiulus.database',

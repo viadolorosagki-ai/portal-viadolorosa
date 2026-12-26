@@ -1,7 +1,7 @@
 import { PortalState } from '../types';
 import { INITIAL_PORTAL_STATE } from '../data/initialData';
 
-const STORAGE_KEY = 'gki_viadolorosa_malatiulus_db_v2';
+const STORAGE_KEY = 'gki_viadolorosa_malatiulus_db_v3';
 const FONT_SCALE_KEY = 'gki_viadolorosa_malatiulus_font_scale';
 const THEME_KEY = 'gki_viadolorosa_malatiulus_theme';
 
@@ -259,8 +259,8 @@ export async function pullStateFromGoogleSheets(
   }
 }
 
-export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// Google Apps Script Web App untuk Database GKI VIADOLOROSA MALATIULUS
-// Folder Google Drive: Database GKI Viadolorosa Malatiulus
+export const GOOGLE_APPS_SCRIPT_TEMPLATE = `// Google Apps Script Web App untuk GKI VIADOLOROSA MALATIULUS
+// Folder Google Drive: GKI Viadolorosa Malatiulus
 // Tab Spreadsheet yang didukung: Jadwal, Warta, Liturgi, Keuangan, Statistik, Galeri
 // Keamanan (Disarankan): Tambahkan Script Property "WRITE_TOKEN" di:
 // Project Settings -> Script Properties -> Add script property (Name: WRITE_TOKEN)

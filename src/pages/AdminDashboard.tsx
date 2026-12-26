@@ -481,7 +481,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       <div className="rounded-2xl bg-[#C2410C] text-white p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-amber-100">
-            Dashboard Database GKI Viadolorosa Malatiulus · {currentUser.roleTitle}
+            Dashboard GKI Viadolorosa Malatiulus · {currentUser.roleTitle}
           </p>
           <h1 className="font-display text-xl sm:text-2xl font-bold mt-0.5">
             Selamat Datang, {currentUser.displayName}

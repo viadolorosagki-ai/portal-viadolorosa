@@ -187,7 +187,7 @@ export const LayananPage: React.FC<LayananPageProps> = ({ whatsappSecretariat, p
     }
 
     lines.push(`Keterangan / Isi Permohonan:\n${detail || '-'}`);
-    lines.push('', '_Dikirim melalui Database GKI Viadolorosa Malatiulus_');
+    lines.push('', '_Dikirim melalui GKI Viadolorosa Malatiulus_');
     return lines.join('\n');
   };
 

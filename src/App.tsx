@@ -519,7 +519,7 @@ export default function App() {
                     Tentang Aplikasi
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Database GKI Viadolorosa Malatiulus · Klasis Sorong
+                    GKI Viadolorosa Malatiulus · Klasis Sorong
                   </p>
                 </div>
               </div>
@@ -534,7 +534,7 @@ export default function App() {
 
             <div className="space-y-2.5 text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
               <p>
-                <strong>Database GKI Viadolorosa Malatiulus</strong> (Progressive Web App) dirancang untuk memudahkan warga jemaat dan majelis mengakses Tata Ibadah, Jadwal Pelayanan Rayon & KSP, Warta Jemaat, Kidung Pujian, Alkitab, Kop Surat & Kartu Anggota, serta sinkronisasi Google Sheets & Google Drive.
+                Portal <strong>GKI Viadolorosa Malatiulus</strong> (Progressive Web App) dirancang untuk memudahkan warga jemaat dan majelis mengakses Tata Ibadah, Jadwal Pelayanan Rayon & KSP, Warta Jemaat, Kidung Pujian, Alkitab, Kop Surat & Kartu Anggota, serta sinkronisasi Google Sheets & Google Drive.
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Tema Pelayanan: “{state.profile.yearlyTheme}”

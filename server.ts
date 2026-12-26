@@ -391,7 +391,7 @@ async function startServer() {
   const port = Number.parseInt(process.env.PORT || '3000', 10) || 3000;
   app.listen(port, '0.0.0.0', () => {
     console.log(
-      `Database GKI Viadolorosa Malatiulus server running on port ${port} (${isProduction ? 'production' : 'development'})`
+      `GKI Viadolorosa Malatiulus server running on port ${port} (${isProduction ? 'production' : 'development'})`
     );
   });
 }

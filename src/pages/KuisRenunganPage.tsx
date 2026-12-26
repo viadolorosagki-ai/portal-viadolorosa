@@ -162,7 +162,7 @@ export function KuisRenunganPage({ fontScale, onChangeFontScale }: KuisRenunganP
 
   const handleShareDevotion = async () => {
     if (!data) return;
-    const text = `📖 RENUNGAN HARIAN — GKI VIADOLOROSA MALATIULUS\n\n*${data.devotion.title}*\nNats: ${data.devotion.scripture}\n\n${data.devotion.content}\n\n💡 *Refleksi:*\n${data.devotion.reflection}\n\nDatabase GKI Viadolorosa Malatiulus (Klasis Sorong). Tuhan Yesus memberkati!`;
+    const text = `📖 RENUNGAN HARIAN — GKI VIADOLOROSA MALATIULUS\n\n*${data.devotion.title}*\nNats: ${data.devotion.scripture}\n\n${data.devotion.content}\n\n💡 *Refleksi:*\n${data.devotion.reflection}\n\nGKI Viadolorosa Malatiulus (Klasis Sorong). Tuhan Yesus memberkati!`;
     if (navigator.share) {
       try {
         await navigator.share({

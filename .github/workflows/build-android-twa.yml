@@ -6,7 +6,7 @@ on:
       app_url:
         description: "URL HTTPS portal yang aktif (tanpa garis miring di akhir)"
         required: true
-        default: "https://viadolorosamalatiulus.my.id"
+        default: "https://viadolorosa.web.id"
 
 permissions:
   contents: read

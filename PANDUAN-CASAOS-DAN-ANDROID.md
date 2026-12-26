@@ -1,5 +1,5 @@
 # Panduan Deployment CasaOS (Ubuntu Server) & Android TWA
-**Database GKI Viadolorosa Malatiulus**
+**GKI Viadolorosa Malatiulus**
 
 Aplikasi ini sudah disiapkan agar berjalan penuh di **CasaOS (Ubuntu Server)** sebagai **Node.js + Docker Compose**, siap menjadi aplikasi **Android (TWA)** lewat Bubblewrap, dan otomatis menarik data dari **Google Sheets** begitu URL Google Apps Script ditempelkan.
 
@@ -18,7 +18,7 @@ Aplikasi ini sudah disiapkan agar berjalan penuh di **CasaOS (Ubuntu Server)** s
    nano .env
    ```
 3. Isi bagian yang sudah Anda punya (yang belum punya boleh dikosongkan dulu):
-   - `APP_URL=https://viadolorosamalatiulus.my.id`
+   - `APP_URL=https://viadolorosa.web.id`
    - `GEMINI_API_KEY=...` *(opsional — jika kosong, Kuis & Renungan memakai bank lokal)*
    - `GOOGLE_APPS_SCRIPT_URL=...` *(boleh dikosongkan dulu, nanti tinggal tempel)*
    - `ANDROID_SHA256_CERT_FINGERPRINT=...` *(diisi nanti setelah APK TWA dibuat)*
@@ -30,7 +30,7 @@ Aplikasi ini sudah disiapkan agar berjalan penuh di **CasaOS (Ubuntu Server)** s
    *(Skrip ini otomatis mengecek Docker, membuat `.env` jika belum ada, membangun container, lalu memverifikasi `http://127.0.0.1:3002/api/health`.)*
 
 > **Tips CasaOS & MikroTik:**
-> - Di **Cloudflare Zero Trust Tunnel**, arahkan `viadolorosamalatiulus.my.id` ke `http://<IP-SERVER>:3002` (mis. `http://192.168.1.37:3002`).
+> - Di **Cloudflare Zero Trust Tunnel**, arahkan `viadolorosa.web.id` ke `http://<IP-SERVER>:3002` (mis. `http://192.168.1.37:3002`).
 > - Di **MikroTik**, pastikan IP server dikunci statis (*IP → DHCP Server → Leases → Make Static*) dan di-*bypass* di *IP → Hotspot → IP Bindings* (`Type: bypassed`).
 
 ---
@@ -73,7 +73,7 @@ Selesai! Semua HP Android jemaat otomatis mendapatkan jadwal, warta, liturgi, ke
    - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
 
 ### Cara B — Manual di Komputer Lokal (Bubblewrap CLI)
-Pastikan `https://viadolorosamalatiulus.my.id` sudah aktif HTTPS dan sudah ada **Node.js 20+**, **JDK 17**, dan **Android SDK**.
+Pastikan `https://viadolorosa.web.id` sudah aktif HTTPS dan sudah ada **Node.js 20+**, **JDK 17**, dan **Android SDK**.
 
 1. Install Bubblewrap CLI (sekali saja):
    ```bash
@@ -95,6 +95,6 @@ Pastikan `https://viadolorosamalatiulus.my.id` sudah aktif HTTPS dan sudah ada *
    *(Atau edit langsung `public/.well-known/assetlinks.json`.)*
 5. Restart container (`docker compose restart`) dan cek di browser:
    ```
-   https://viadolorosamalatiulus.my.id/.well-known/assetlinks.json
+   https://viadolorosa.web.id/.well-known/assetlinks.json
    ```
    Begitu fingerprint terbaca benar, aplikasi Android akan terbuka **layar penuh tanpa bar alamat browser**!

@@ -15,7 +15,7 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
-          name: 'Database GKI Viadolorosa Malatiulus',
+          name: 'GKI Viadolorosa Malatiulus',
           short_name: 'Viadolorosa',
           description:
             'Database informasi ibadah, liturgi, kidung pujian, Alkitab, kop surat, kartu anggota, dan layanan administrasi Jemaat GKI Viadolorosa Malatiulus, Klasis Sorong.',

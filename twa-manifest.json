@@ -1,7 +1,7 @@
 {
   "packageId": "id.my.viadolorosamalatiulus.database",
-  "host": "viadolorosamalatiulus.my.id",
-  "name": "Database GKI Viadolorosa Malatiulus",
+  "host": "viadolorosa.web.id",
+  "name": "GKI Viadolorosa Malatiulus",
   "launcherName": "Viadolorosa",
   "display": "standalone",
   "themeColor": "#C2410C",
@@ -13,9 +13,9 @@
   "backgroundColor": "#FFF7ED",
   "enableNotifications": true,
   "startUrl": "/",
-  "iconUrl": "https://viadolorosamalatiulus.my.id/pwa-512x512.png",
-  "maskableIconUrl": "https://viadolorosamalatiulus.my.id/pwa-maskable-512x512.png",
-  "monochromeIconUrl": "https://viadolorosamalatiulus.my.id/pwa-512x512.png",
+  "iconUrl": "https://viadolorosa.web.id/pwa-512x512.png",
+  "maskableIconUrl": "https://viadolorosa.web.id/pwa-maskable-512x512.png",
+  "monochromeIconUrl": "https://viadolorosa.web.id/pwa-512x512.png",
   "splashScreenFadeOutDuration": 300,
   "signingKey": {
     "path": "./android.keystore",
@@ -25,7 +25,7 @@
   "appVersionCode": 1,
   "shortcuts": [],
   "generatorApp": "bubblewrap-cli",
-  "webManifestUrl": "https://viadolorosamalatiulus.my.id/manifest.webmanifest",
+  "webManifestUrl": "https://viadolorosa.web.id/manifest.webmanifest",
   "fallbackType": "customtabs",
   "features": {},
   "alphaDependencies": {
@@ -34,7 +34,7 @@
   "enableSiteSettingsShortcut": true,
   "isChromeOSOnly": false,
   "isMetaQuest": false,
-  "fullScopeUrl": "https://viadolorosamalatiulus.my.id/",
+  "fullScopeUrl": "https://viadolorosa.web.id/",
   "minSdkVersion": 21,
   "orientation": "portrait"
 }

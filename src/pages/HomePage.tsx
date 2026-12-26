@@ -100,11 +100,11 @@ export const HomePage: React.FC<HomePageProps> = ({ state, onNavigate }) => {
   }, []);
 
   const handleShare = async () => {
-    const text = `✨ AYAT HARI INI — GKI VIADOLOROSA MALATIULUS\n\n“${todayVerse.text}”\n— ${todayVerse.ref}\n\nMari gunakan Database GKI Viadolorosa Malatiulus (Klasis Sorong). Tuhan Yesus memberkati!`;
+    const text = `✨ AYAT HARI INI — GKI VIADOLOROSA MALATIULUS\n\n“${todayVerse.text}”\n— ${todayVerse.ref}\n\nGKI Viadolorosa Malatiulus (Klasis Sorong). Tuhan Yesus memberkati!`;
     if (navigator.share) {
       try {
         await navigator.share({
-          title: 'Ayat Hari Ini - Database GKI Viadolorosa Malatiulus',
+          title: 'Ayat Hari Ini - GKI Viadolorosa Malatiulus',
           text: text,
         });
         return;
@@ -115,7 +115,7 @@ export const HomePage: React.FC<HomePageProps> = ({ state, onNavigate }) => {
 
   return (
     <div className="max-w-3xl mx-auto flex flex-col justify-center gap-8 py-4 sm:py-8">
-      {/* 1. Header Clean 3 Baris: Logo_GKI_Big.png -> DATABASE GKI VIADOLOROSA MALATIULUS -> KLASIS SORONG */}
+      {/* 1. Header Clean 3 Baris: Logo_GKI_Big.png -> GKI VIADOLOROSA MALATIULUS -> KLASIS SORONG */}
       <header className="relative flex flex-col items-center justify-center text-center pt-2">
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-64 h-64 bg-orange-400/20 dark:bg-orange-600/15 rounded-full blur-3xl pointer-events-none -z-10" />
         <div className="w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
@@ -123,7 +123,7 @@ export const HomePage: React.FC<HomePageProps> = ({ state, onNavigate }) => {
         </div>
 
         <h1 className="mt-4 font-display text-2xl sm:text-4xl font-bold tracking-tight text-[#C2410C] dark:text-white text-balance">
-          DATABASE GKI VIADOLOROSA MALATIULUS
+          GKI VIADOLOROSA MALATIULUS
         </h1>
 
         <p className="mt-2 text-xs sm:text-sm font-semibold tracking-[0.26em] text-[#8F6D14] dark:text-[#E5A93C]">

@@ -213,7 +213,7 @@ export const FooterBar: React.FC<FooterActionProps> = ({
     <footer className="hidden lg:block mt-auto border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1120] py-5 px-6">
       <div className="max-w-[1280px] mx-auto flex items-center justify-between gap-4">
         <p className="text-xs text-slate-500 dark:text-slate-400">
-          Gereja Kristen Injili di Tanah Papua · <strong className="text-slate-700 dark:text-slate-200">Database GKI Viadolorosa Malatiulus</strong> · {klasisName}
+          Gereja Kristen Injili di Tanah Papua · <strong className="text-slate-700 dark:text-slate-200">GKI Viadolorosa Malatiulus</strong> · {klasisName}
         </p>
 
         <div className="flex items-center gap-2.5">

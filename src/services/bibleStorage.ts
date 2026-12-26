@@ -177,7 +177,7 @@ export function exportBibleToFile(
     content = JSON.stringify(
       {
         translation: 'Terjemahan Baru (TB)',
-        source: 'Database GKI Viadolorosa Malatiulus — Klasis Sorong',
+        source: 'GKI Viadolorosa Malatiulus — Klasis Sorong',
         scope,
         totalBooks: filtered.length,
         books: filtered,
@@ -196,7 +196,7 @@ export function exportBibleToFile(
         : scope === 'PL'
           ? 'Perjanjian Lama (39 Kitab)'
           : 'Perjanjian Baru (27 Kitab)',
-      'Database GKI Viadolorosa Malatiulus — Klasis Sorong',
+      'GKI Viadolorosa Malatiulus — Klasis Sorong',
       '==============================================================',
       '',
     ];

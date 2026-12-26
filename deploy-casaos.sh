@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Skrip instalasi & update satu perintah untuk CasaOS (Ubuntu Server)
-# Database GKI Viadolorosa Malatiulus
+# GKI Viadolorosa Malatiulus
 
 PORT_HOST_FROM_ENV="${PORT_HOST:-}"
 PORT_HOST="${PORT_HOST_FROM_ENV:-3002}"
@@ -64,12 +64,12 @@ done
 
 if [ "$READY" -eq 1 ]; then
   echo ""
-  echo "[BERHASIL] Database GKI Viadolorosa Malatiulus sudah berjalan!"
+  echo "[BERHASIL] GKI Viadolorosa Malatiulus sudah berjalan!"
   echo "Status health: $(cat /tmp/viadolorosa_health.json)"
   rm -f /tmp/viadolorosa_health.json
   LOCAL_IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
   echo "Akses lokal  : http://${LOCAL_IP:-<IP-SERVER>}:${PORT_HOST}"
-  echo "Akses publik : https://viadolorosamalatiulus.my.id (via Cloudflare Tunnel -> :${PORT_HOST})"
+  echo "Akses publik : https://viadolorosa.web.id (via Cloudflare Tunnel -> :${PORT_HOST})"
   echo ""
   echo "Pengingat Hotspot MikroTik:"
   echo " - Kunci IP server di IP -> DHCP Server -> Leases -> Make Static"

@@ -19,7 +19,7 @@ export const INITIAL_PORTAL_STATE: PortalState = {
     historyParagraphs: [
       'Jemaat GKI Viadolorosa Malatiulus berdiri sebagai persekutuan umat percaya di wilayah Malatiulus, di bawah naungan Klasis GKI Sorong, Sinode Gereja Kristen Injili di Tanah Papua.',
       'Seiring pertumbuhan jemaat di wilayah Malatiulus dan sekitarnya, pelayanan jemaat ditata secara terstruktur ke dalam 4 Rayon dan 9 KSP: Rayon I (KSP 1 & 2), Rayon II (KSP 1 & 2), Rayon III (KSP 1 & 2), serta Rayon IV (KSP 1, 2 & 3).',
-      'Melalui Database GKI Viadolorosa Malatiulus ini, Majelis Jemaat berkomitmen menghadirkan keterbukaan informasi warta, liturgi, jadwal ibadah, serta pelayanan diakonia dan pastoral yang mudah diakses oleh seluruh warga jemaat.',
+      'Melalui portal GKI Viadolorosa Malatiulus ini, Majelis Jemaat berkomitmen menghadirkan keterbukaan informasi warta, liturgi, jadwal ibadah, serta pelayanan diakonia dan pastoral yang mudah diakses oleh seluruh warga jemaat.',
     ],
     majelis: [
       { id: 'm1', name: 'Pdt. Y. Rumere, S.Th', position: 'Ketua Majelis Jemaat' },
@@ -414,9 +414,9 @@ export const INITIAL_PORTAL_STATE: PortalState = {
     gasWebAppUrl: '',
     driveFolderUrl: '',
     driveFolderId: '',
-    driveFolderName: 'Database GKI Viadolorosa Malatiulus',
+    driveFolderName: 'GKI Viadolorosa Malatiulus',
     lastSyncedAt: null,
     lastSyncStatus: 'idle',
-    lastSyncMessage: 'Penyimpanan lokal Database GKI Viadolorosa Malatiulus aktif (Offline-First siap).',
+    lastSyncMessage: 'Penyimpanan lokal GKI Viadolorosa Malatiulus aktif (Offline-First siap).',
   },
 };

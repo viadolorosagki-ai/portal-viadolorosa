@@ -29,7 +29,7 @@ export const ChurchIdentityDocs: React.FC<ChurchIdentityDocsProps> = ({ profile 
   const [letterSubject, setLetterSubject] = useState('Surat Keterangan Anggota Jemaat');
   const [letterRecipient, setLetterRecipient] = useState('Bapak / Ibu / Saudara(i)');
   const [letterBody, setLetterBody] = useState(
-    'Majelis Jemaat GKI Viadolorosa Malatiulus dengan ini menerangkan bahwa nama tersebut merupakan warga jemaat aktif yang terdaftar dalam Database GKI Viadolorosa Malatiulus, Klasis Sorong.'
+    'Majelis Jemaat GKI Viadolorosa Malatiulus dengan ini menerangkan bahwa nama tersebut merupakan warga jemaat aktif yang terdaftar dalam database jemaat GKI Viadolorosa Malatiulus, Klasis Sorong.'
   );
   const [kopCopied, setKopCopied] = useState(false);
 
