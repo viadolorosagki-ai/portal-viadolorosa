@@ -1,5 +1,6 @@
 import { PortalState } from '../types';
 import { INITIAL_BIBLE_BOOKS, INITIAL_HYMNS } from './hymnsAndBible';
+import { SERMONS_LIST } from './sermonsData';
 
 export const INITIAL_PORTAL_STATE: PortalState = {
   profile: {
@@ -403,6 +404,13 @@ export const INITIAL_PORTAL_STATE: PortalState = {
       password: 'viadolorosa-admin2',
     },
     {
+      username: 'multimedia',
+      displayName: 'Tim Multimedia Gereja',
+      roleTitle: 'Admin Multimedia (Warta Suara & Galeri)',
+      role: 'multimedia',
+      password: 'viadolorosa-multimedia',
+    },
+    {
       username: 'superuser',
       displayName: 'Ketua Majelis / Tim IT',
       roleTitle: 'Super User (Akses Penuh)',
@@ -421,4 +429,5 @@ export const INITIAL_PORTAL_STATE: PortalState = {
   },
   serviceRequests: [],
   quizAttempts: [],
+  sermons: SERMONS_LIST,
 };

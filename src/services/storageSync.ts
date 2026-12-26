@@ -58,7 +58,19 @@ export function loadPortalState(): PortalState {
       quizAttempts: Array.isArray(parsed.quizAttempts)
         ? parsed.quizAttempts
         : INITIAL_PORTAL_STATE.quizAttempts,
-      users: parsed.users?.length ? parsed.users : INITIAL_PORTAL_STATE.users,
+      sermons: Array.isArray(parsed.sermons) && parsed.sermons.length > 0
+        ? parsed.sermons
+        : INITIAL_PORTAL_STATE.sermons,
+      users: (() => {
+        const savedUsers = Array.isArray(parsed.users) ? parsed.users : [];
+        const byUsername = new Map(savedUsers.map((u) => [u.username, u]));
+        for (const def of INITIAL_PORTAL_STATE.users) {
+          if (!byUsername.has(def.username)) {
+            byUsername.set(def.username, def);
+          }
+        }
+        return Array.from(byUsername.values());
+      })(),
     };
   } catch {
     return INITIAL_PORTAL_STATE;

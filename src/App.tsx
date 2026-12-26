@@ -3,13 +3,21 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, Check, Download, Lock, Moon, Sun, X } from 'lucide-react';
 import {
   AdminUser,
+  GalleryItem,
   Hymn,
   PageId,
   PortalState,
   QuizAttemptRecord,
   QuizParticipantProfile,
+  SermonAudioItem,
   ServiceRequestItem,
 } from './types';
+import { SERMONS_LIST } from './data/sermonsData';
+import {
+  fetchPublicServerGallery,
+  fetchServerSermons,
+  setMediaAdminToken,
+} from './services/mediaApi';
 import {
   fetchQuizAttemptsFromServer,
   loadFontScale,
@@ -82,6 +90,8 @@ export default function App() {
     'checking' | 'loading' | 'ready' | 'error'
   >('checking');
   const [hymnsCachedAt, setHymnsCachedAt] = useState<string | null>(null);
+  const [serverSermons, setServerSermons] = useState<SermonAudioItem[]>([]);
+  const [serverGallery, setServerGallery] = useState<GalleryItem[]>([]);
 
   const { isInstallable, isInstalled, install } = usePWAInstall();
 
@@ -135,7 +145,17 @@ export default function App() {
     };
 
     (async () => {
-      const serverQuizAttempts = await fetchQuizAttemptsFromServer();
+      const [serverQuizAttempts, remoteSermons, remoteGallery] = await Promise.all([
+        fetchQuizAttemptsFromServer(),
+        fetchServerSermons(),
+        fetchPublicServerGallery(),
+      ]);
+      if (!cancelled && remoteSermons.length > 0) {
+        setServerSermons(remoteSermons);
+      }
+      if (!cancelled && remoteGallery.length > 0) {
+        setServerGallery(remoteGallery);
+      }
       if (!cancelled && serverQuizAttempts.length > 0) {
         setState((prev) => {
           const next: PortalState = {
@@ -214,6 +234,22 @@ export default function App() {
     () => mergeHymns(offlineHymns, state.hymns),
     [offlineHymns, state.hymns]
   );
+
+  const mergedSermons = useMemo(() => {
+    const serverIds = new Set(serverSermons.map((s) => s.id));
+    const fallback = (state.sermons && state.sermons.length > 0 ? state.sermons : SERMONS_LIST).filter(
+      (s) => !serverIds.has(s.id) && !s.audioUrl?.startsWith('/api/media/')
+    );
+    return [...serverSermons, ...fallback];
+  }, [serverSermons, state.sermons]);
+
+  const mergedGallery = useMemo(() => {
+    const serverIds = new Set(serverGallery.map((g) => g.id));
+    const legacy = state.gallery.filter(
+      (g) => !serverIds.has(g.id) && !g.imageUrl?.startsWith('/api/media/')
+    );
+    return [...serverGallery, ...legacy];
+  }, [serverGallery, state.gallery]);
 
   const handleNavigate = useCallback(
     (page: PageId) => {
@@ -386,7 +422,13 @@ export default function App() {
 
   const handleRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    const serverQuizAttempts = await fetchQuizAttemptsFromServer();
+    const [serverQuizAttempts, remoteSermons, remoteGallery] = await Promise.all([
+      fetchQuizAttemptsFromServer(),
+      fetchServerSermons(),
+      fetchPublicServerGallery(),
+    ]);
+    setServerSermons(remoteSermons);
+    setServerGallery(remoteGallery);
     if (serverQuizAttempts.length > 0) {
       setState((prev) => {
         const next: PortalState = {
@@ -446,6 +488,7 @@ export default function App() {
 
   const handleExit = useCallback(() => {
     if (currentUser) {
+      setMediaAdminToken('');
       setCurrentUser(null);
       setActivePage('beranda');
       showToast('Sesi Admin telah keluar.');
@@ -600,7 +643,7 @@ export default function App() {
 
             {activePage === 'galeri' && (
               <GaleriPage
-                gallery={state.gallery}
+                gallery={mergedGallery}
                 fontScale={fontScale}
                 onChangeFontScale={setFontScale}
               />
@@ -617,6 +660,7 @@ export default function App() {
 
             {activePage === 'suara' && (
               <SuaraViadolorosaPage
+                sermons={mergedSermons}
                 fontScale={fontScale}
                 onChangeFontScale={setFontScale}
               />
@@ -625,7 +669,7 @@ export default function App() {
             {activePage === 'profil' && (
               <ProfilPage
                 profile={state.profile}
-                gallery={state.gallery}
+                gallery={mergedGallery}
                 onNavigate={handleNavigate}
               />
             )}
@@ -635,10 +679,16 @@ export default function App() {
                 state={{ ...state, hymns: mergedHymns }}
                 currentUser={currentUser}
                 onLogin={(user) => setCurrentUser(user)}
-                onLogout={() => setCurrentUser(null)}
+                onLogout={() => {
+                  setMediaAdminToken('');
+                  setCurrentUser(null);
+                }}
                 onUpdateState={handleUpdateState}
                 onBackToPublic={() => handleNavigate('beranda')}
                 initialTab={adminInitialTab}
+                sermons={mergedSermons}
+                onServerSermonsChange={setServerSermons}
+                onServerGalleryChange={setServerGallery}
               />
             )}
           </motion.div>

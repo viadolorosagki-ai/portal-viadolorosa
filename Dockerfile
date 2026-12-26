@@ -7,7 +7,7 @@ RUN npm install --legacy-peer-deps --ignore-scripts
 COPY . .
 RUN npm run build
 RUN node --input-type=module -e "import * as esbuild from 'esbuild'; await esbuild.build({ entryPoints: ['server.ts'], bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile: 'dist-server/server.js' });"
-RUN node --input-type=module -e "import fs from 'node:fs'; const p = JSON.parse(fs.readFileSync('./package.json', 'utf8')); fs.writeFileSync('/app/runner-package.json', JSON.stringify({ name: p.name, version: p.version, private: true, type: 'module', dependencies: { express: p.dependencies.express, '@google/genai': p.dependencies['@google/genai'], dotenv: p.dependencies.dotenv } }, null, 2));"
+RUN node --input-type=module -e "import fs from 'node:fs'; const p = JSON.parse(fs.readFileSync('./package.json', 'utf8')); fs.writeFileSync('/app/runner-package.json', JSON.stringify({ name: p.name, version: p.version, private: true, type: 'module', dependencies: { express: p.dependencies.express, '@google/genai': p.dependencies['@google/genai'], dotenv: p.dependencies.dotenv, multer: p.dependencies.multer } }, null, 2));"
 
 FROM node:24-alpine AS runner
 WORKDIR /app

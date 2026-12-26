@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, Clock, ExternalLink, Filter, MapPin, User } from 'lucide-react';
+import { CalendarDays, Clock, ExternalLink, Filter, MapPin, Share2, User } from 'lucide-react';
 import { ScheduleCategory, ScheduleItem, UnsurType } from '../types';
 import { getKspsByRayon, WILAYAH_HIERARCHY } from '../data/wilayah';
+import { buildScheduleWhatsappText } from '../services/mediaStorageHelpers';
 
 interface JadwalPageProps {
   schedules: ScheduleItem[];
@@ -253,15 +254,28 @@ export const JadwalPage: React.FC<JadwalPageProps> = ({ schedules }) => {
                     </div>
                   </div>
 
-                  <a
-                    href={mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#C2410C]/8 hover:bg-[#C2410C] text-[#C2410C] hover:text-white dark:bg-[#D4AF37]/15 dark:hover:bg-[#D4AF37] dark:text-[#E5A93C] dark:hover:text-[#0B1120] text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    <span>Petunjuk Arah (Google Maps)</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  <div className="flex flex-wrap sm:flex-col gap-2 shrink-0">
+                    <a
+                      href={mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[42px] px-4 py-2 rounded-xl bg-[#C2410C]/8 hover:bg-[#C2410C] text-[#C2410C] hover:text-white dark:bg-[#D4AF37]/15 dark:hover:bg-[#D4AF37] dark:text-[#E5A93C] dark:hover:text-[#0B1120] text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <span>Petunjuk Arah (Maps)</span>
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                    <a
+                      href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                        buildScheduleWhatsappText(item)
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[38px] px-4 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold flex items-center justify-center gap-2 transition-colors whitespace-nowrap"
+                    >
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Bagikan ke WA</span>
+                    </a>
+                  </div>
                 </article>
               );
             })

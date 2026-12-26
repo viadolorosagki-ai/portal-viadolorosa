@@ -1,7 +1,7 @@
-export type UserRole = 'jemaat' | 'admin1' | 'admin2' | 'superuser';
+export type UserRole = 'jemaat' | 'admin1' | 'admin2' | 'multimedia' | 'superuser';
 
 export interface AdminUser {
-  username: 'admin1' | 'admin2' | 'superuser';
+  username: 'admin1' | 'admin2' | 'multimedia' | 'superuser';
   displayName: string;
   roleTitle: string;
   role: Exclude<UserRole, 'jemaat'>;
@@ -34,6 +34,8 @@ export interface SermonAudioItem {
   durationSeconds: number;
   scripture: string;
   audioUrl?: string;
+  fileSizeBytes?: number;
+  createdAt?: string;
   description: string;
   keyPoints: string[];
 }
@@ -195,6 +197,69 @@ export interface GalleryItem {
   category: string;
   imageUrl: string;
   caption: string;
+  albumName?: string;
+  mediaType?: 'image' | 'video' | 'youtube';
+  fileSizeBytes?: number;
+}
+
+export interface MediaStagingFile {
+  filename: string;
+  mediaType: 'image' | 'video';
+  sizeBytes: number;
+  uploadedAt: string;
+  expiresAt: string;
+  daysLeft: number;
+  isWarning: boolean;
+  previewUrl: string;
+}
+
+export interface MediaPublishedFile {
+  id: string;
+  filename?: string;
+  title: string;
+  mediaType: 'image' | 'video' | 'youtube';
+  url: string;
+  sizeBytes: number;
+  publishedAt: string;
+}
+
+export interface MediaFolderSummary {
+  folderName: string;
+  title: string;
+  category: string;
+  dateLabel: string;
+  createdAt: string;
+  lastStagingUploadAt: string | null;
+  stagingCount: number;
+  stagingBytes: number;
+  stagingDaysLeft: number | null;
+  stagingWarning: boolean;
+  uploadCount: number;
+  uploadBytes: number;
+  stagingFiles: MediaStagingFile[];
+  uploadFiles: MediaPublishedFile[];
+}
+
+export interface MediaCleanupLogEntry {
+  runAt: string;
+  deletedFiles: number;
+  freedBytes: number;
+  foldersCleaned: string[];
+  mode: 'auto' | 'manual';
+}
+
+export interface CasaosStorageSummary {
+  totalDiskBytes: number | null;
+  freeDiskBytes: number | null;
+  usedDiskBytes: number | null;
+  audioBytes: number;
+  audioCount: number;
+  galeriUploadBytes: number;
+  galeriUploadCount: number;
+  galeriStagingBytes: number;
+  galeriStagingCount: number;
+  expiringSoonFilesCount: number;
+  recentCleanups: MediaCleanupLogEntry[];
 }
 
 export interface BankAccount {
@@ -323,6 +388,7 @@ export interface PortalState {
   gallery: GalleryItem[];
   serviceRequests: ServiceRequestItem[];
   quizAttempts: QuizAttemptRecord[];
+  sermons?: SermonAudioItem[];
   users: AdminUser[];
   syncConfig: SyncConfig;
 }

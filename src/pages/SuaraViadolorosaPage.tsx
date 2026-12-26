@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   Play,
   Pause,
@@ -16,31 +16,83 @@ import {
   Clock,
   Radio,
   FileText,
+  Download,
 } from 'lucide-react';
 import { SermonAudioItem } from '../types';
 import { SERMONS_LIST } from '../data/sermonsData';
 
 interface SuaraViadolorosaPageProps {
+  sermons?: SermonAudioItem[];
   fontScale: number;
   onChangeFontScale: (scale: number) => void;
 }
 
-export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
-  const [sermons] = useState<SermonAudioItem[]>(SERMONS_LIST);
+export function SuaraViadolorosaPage({
+  sermons: propSermons,
+  fontScale,
+}: SuaraViadolorosaPageProps) {
+  const sermons = useMemo(
+    () => (propSermons && propSermons.length > 0 ? propSermons : SERMONS_LIST),
+    [propSermons]
+  );
+
   const [selectedCategory, setSelectedCategory] = useState<string>('Semua');
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [activeSermon, setActiveSermon] = useState<SermonAudioItem>(SERMONS_LIST[0]);
+  const [activeSermonId, setActiveSermonId] = useState<string>(sermons[0]?.id || '');
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
-  const [duration, setDuration] = useState<number>(SERMONS_LIST[0].durationSeconds);
+  const [duration, setDuration] = useState<number>(sermons[0]?.durationSeconds || 1200);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Web Audio Synth for meditative ambient organ/chime sound
+  const activeSermon = useMemo(
+    () => sermons.find((s) => s.id === activeSermonId) || sermons[0],
+    [sermons, activeSermonId]
+  );
+
+  const hasRealAudio = Boolean(activeSermon?.audioUrl);
+
+  // Real HTML5 audio element for uploaded sermons + Web Audio chime fallback for sample scripts
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<number | null>(null);
   const chordTimerRef = useRef<number | null>(null);
+
+  const stopSimulatedTimers = () => {
+    if (timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+    if (chordTimerRef.current) {
+      clearInterval(chordTimerRef.current);
+      chordTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    if (!activeSermon) return;
+    setCurrentTime(0);
+    setDuration(activeSermon.durationSeconds || 1200);
+    setIsPlaying(false);
+    stopSimulatedTimers();
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+  }, [activeSermon?.id]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.muted = isMuted;
+    }
+  }, [isMuted]);
 
   const filteredSermons = useMemo(() => {
     return sermons.filter((s) => {
@@ -61,11 +113,13 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
     });
   }, [sermons, selectedCategory, searchQuery]);
 
-  // Play peaceful church hymn chime chord (C - G - Am - F)
+  // Ambient church hymn chime chord fallback when no MP3 audio file is attached yet
   const playAmbientChord = () => {
     if (isMuted) return;
     if (!audioCtxRef.current) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioCtx) {
         audioCtxRef.current = new AudioCtx();
       }
@@ -77,10 +131,10 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
     }
 
     const chords = [
-      [261.63, 329.63, 392.0], // C major
-      [196.0, 246.94, 293.66], // G major
-      [220.0, 261.63, 329.63], // A minor
-      [174.61, 220.0, 349.23], // F major
+      [261.63, 329.63, 392.0],
+      [196.0, 246.94, 293.66],
+      [220.0, 261.63, 329.63],
+      [174.61, 220.0, 349.23],
     ];
 
     const chord = chords[Math.floor(Math.random() * chords.length)];
@@ -101,60 +155,86 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
     });
   };
 
-  const handleTogglePlay = () => {
-    if (isPlaying) {
-      setIsPlaying(false);
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (chordTimerRef.current) clearInterval(chordTimerRef.current);
-    } else {
-      setIsPlaying(true);
-      playAmbientChord();
-      chordTimerRef.current = window.setInterval(playAmbientChord, 4000);
-
-      timerRef.current = window.setInterval(() => {
-        setCurrentTime((prev) => {
-          if (prev >= duration) {
-            setIsPlaying(false);
-            if (timerRef.current) clearInterval(timerRef.current);
-            if (chordTimerRef.current) clearInterval(chordTimerRef.current);
-            return 0;
-          }
-          return prev + 1;
-        });
-      }, 1000 / playbackRate);
-    }
-  };
-
-  const handleSelectSermon = (sermon: SermonAudioItem) => {
-    setActiveSermon(sermon);
-    setCurrentTime(0);
-    setDuration(sermon.durationSeconds);
-    setIsPlaying(true);
-    if (timerRef.current) clearInterval(timerRef.current);
-    if (chordTimerRef.current) clearInterval(chordTimerRef.current);
-
+  const startSimulatedPlayback = (durSeconds: number, rate: number) => {
+    stopSimulatedTimers();
     playAmbientChord();
     chordTimerRef.current = window.setInterval(playAmbientChord, 4000);
-
     timerRef.current = window.setInterval(() => {
       setCurrentTime((prev) => {
-        if (prev >= sermon.durationSeconds) {
+        if (prev >= durSeconds) {
           setIsPlaying(false);
-          if (timerRef.current) clearInterval(timerRef.current);
-          if (chordTimerRef.current) clearInterval(chordTimerRef.current);
+          stopSimulatedTimers();
           return 0;
         }
         return prev + 1;
       });
-    }, 1000 / playbackRate);
+    }, 1000 / rate);
+  };
+
+  const handleTogglePlay = async () => {
+    if (!activeSermon) return;
+    if (hasRealAudio && audioRef.current) {
+      if (isPlaying) {
+        audioRef.current.pause();
+        setIsPlaying(false);
+      } else {
+        try {
+          audioRef.current.playbackRate = playbackRate;
+          audioRef.current.muted = isMuted;
+          await audioRef.current.play();
+          setIsPlaying(true);
+        } catch {
+          setIsPlaying(false);
+        }
+      }
+      return;
+    }
+
+    if (isPlaying) {
+      setIsPlaying(false);
+      stopSimulatedTimers();
+    } else {
+      setIsPlaying(true);
+      startSimulatedPlayback(duration, playbackRate);
+    }
+  };
+
+  const handleSelectSermon = (sermon: SermonAudioItem) => {
+    setActiveSermonId(sermon.id);
+    setCurrentTime(0);
+    setDuration(sermon.durationSeconds || 1200);
+    stopSimulatedTimers();
+
+    if (sermon.audioUrl) {
+      setIsPlaying(true);
+      setTimeout(() => {
+        if (audioRef.current) {
+          audioRef.current.playbackRate = playbackRate;
+          audioRef.current.muted = isMuted;
+          audioRef.current.play().catch(() => setIsPlaying(false));
+        }
+      }, 60);
+    } else {
+      setIsPlaying(true);
+      startSimulatedPlayback(sermon.durationSeconds, playbackRate);
+    }
   };
 
   const handleSkip = (seconds: number) => {
+    if (hasRealAudio && audioRef.current) {
+      const next = Math.max(0, Math.min(duration, audioRef.current.currentTime + seconds));
+      audioRef.current.currentTime = next;
+      setCurrentTime(next);
+      return;
+    }
     setCurrentTime((prev) => Math.max(0, Math.min(duration, prev + seconds)));
   };
 
   const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseInt(e.target.value, 10);
+    const val = parseFloat(e.target.value);
+    if (hasRealAudio && audioRef.current) {
+      audioRef.current.currentTime = val;
+    }
     setCurrentTime(val);
   };
 
@@ -164,18 +244,8 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
     const nextSpeed = speeds[nextIdx];
     setPlaybackRate(nextSpeed);
 
-    if (isPlaying && timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = window.setInterval(() => {
-        setCurrentTime((prev) => {
-          if (prev >= duration) {
-            setIsPlaying(false);
-            if (timerRef.current) clearInterval(timerRef.current);
-            return 0;
-          }
-          return prev + 1;
-        });
-      }, 1000 / nextSpeed);
+    if (!hasRealAudio && isPlaying) {
+      startSimulatedPlayback(duration, nextSpeed);
     }
   };
 
@@ -217,10 +287,13 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
 
   useEffect(() => {
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-      if (chordTimerRef.current) clearInterval(chordTimerRef.current);
+      stopSimulatedTimers();
     };
   }, []);
+
+  if (!activeSermon) {
+    return null;
+  }
 
   return (
     <div className="max-w-5xl mx-auto space-y-6" style={{ fontSize: `${fontScale}rem` }}>
@@ -243,13 +316,42 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
         </div>
       </div>
 
+      {/* Hidden HTML5 Audio Element when server audio exists */}
+      {activeSermon.audioUrl && (
+        <audio
+          ref={audioRef}
+          src={activeSermon.audioUrl}
+          preload="metadata"
+          onLoadedMetadata={(e) => {
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) setDuration(Math.max(1, Math.round(d)));
+          }}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onEnded={() => {
+            setIsPlaying(false);
+            setCurrentTime(0);
+          }}
+          onPause={() => setIsPlaying(false)}
+          onPlay={() => setIsPlaying(true)}
+        />
+      )}
+
       {/* Main Active Audio Player Card */}
       <div className="rounded-2xl bg-white dark:bg-[#1E293B] border-2 border-[#D4AF37]/40 dark:border-[#D4AF37]/30 p-5 sm:p-7 shadow-md space-y-5">
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-[#C2410C]/10 dark:bg-[#D4AF37]/20 text-[#C2410C] dark:text-[#E5A93C]">
                 {activeSermon.category}
+              </span>
+              <span
+                className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md ${
+                  hasRealAudio
+                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300'
+                    : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                }`}
+              >
+                {hasRealAudio ? 'Rekaman Audio Asli' : 'Naskah & Instrumen Meditatif'}
               </span>
               <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5" />
@@ -272,7 +374,17 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start">
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            {activeSermon.audioUrl && (
+              <a
+                href={activeSermon.audioUrl}
+                download
+                className="min-h-[38px] px-3.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-xs font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Unduh Audio</span>
+              </a>
+            )}
             <button
               type="button"
               onClick={() => handleShareSermon(activeSermon)}
@@ -289,9 +401,10 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
           <input
             type="range"
             min={0}
-            max={duration}
-            value={currentTime}
+            max={Math.max(1, duration)}
+            value={Math.min(currentTime, duration)}
             onChange={handleSeek}
+            aria-label="Progres audio khotbah"
             className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-[#C2410C] dark:accent-[#D4AF37]"
           />
           <div className="flex justify-between text-xs font-mono-num text-slate-500 dark:text-slate-400">
@@ -380,19 +493,21 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
           <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
             {activeSermon.description}
           </p>
-          <ul className="space-y-1.5 pt-1">
-            {activeSermon.keyPoints.map((point, idx) => (
-              <li
-                key={idx}
-                className="text-xs text-slate-700 dark:text-slate-200 flex items-start gap-2 leading-relaxed"
-              >
-                <span className="w-4 h-4 rounded-full bg-[#C2410C]/10 dark:bg-[#D4AF37]/20 text-[#C2410C] dark:text-[#E5A93C] flex items-center justify-center font-bold font-mono text-[10px] shrink-0 mt-0.5">
-                  {idx + 1}
-                </span>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
+          {activeSermon.keyPoints.length > 0 && (
+            <ul className="space-y-1.5 pt-1">
+              {activeSermon.keyPoints.map((point, idx) => (
+                <li
+                  key={idx}
+                  className="text-xs text-slate-700 dark:text-slate-200 flex items-start gap-2 leading-relaxed"
+                >
+                  <span className="w-4 h-4 rounded-full bg-[#C2410C]/10 dark:bg-[#D4AF37]/20 text-[#C2410C] dark:text-[#E5A93C] flex items-center justify-center font-bold font-mono text-[10px] shrink-0 mt-0.5">
+                    {idx + 1}
+                  </span>
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
 
@@ -461,6 +576,11 @@ export function SuaraViadolorosaPage({ fontScale }: SuaraViadolorosaPageProps) {
                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                       {item.category}
                     </span>
+                    {item.audioUrl && (
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+                        MP3 Asli
+                      </span>
+                    )}
                     <span className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
                       {item.dateLabel}
                     </span>

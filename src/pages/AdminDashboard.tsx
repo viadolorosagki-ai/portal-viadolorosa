@@ -13,6 +13,7 @@ import {
   LogOut,
   Menu,
   Plus,
+  Radio,
   RefreshCw,
   Save,
   ScrollText,
@@ -23,11 +24,13 @@ import {
 } from 'lucide-react';
 import {
   AdminUser,
+  GalleryItem,
   HymnBook,
   LiturgyStep,
   PortalState,
   ScheduleCategory,
   ScheduleItem,
+  SermonAudioItem,
   ServiceRequestStatus,
   UnsurType,
 } from '../types';
@@ -46,12 +49,18 @@ import {
   mergeQuizAttempts,
 } from '../services/quizLeaderboardHelpers';
 import { GoogleSheetsSyncPanel } from '../components/GoogleSheetsSyncPanel';
+import {
+  AdminGalleryFoldersPanel,
+  AdminWartaSuaraPanel,
+} from '../components/AdminMultimediaPanels';
+import { loginAdminOnServer, updateServerPasswords } from '../services/mediaApi';
 
 export type AdminTab =
   | 'jadwal'
   | 'warta'
   | 'liturgi'
   | 'galeri'
+  | 'suara'
   | 'layanan'
   | 'kuis'
   | 'keuangan'
@@ -67,6 +76,9 @@ interface AdminDashboardProps {
   onUpdateState: (updater: (prev: PortalState) => PortalState, syncTab?: string) => void;
   onBackToPublic: () => void;
   initialTab?: AdminTab;
+  sermons?: SermonAudioItem[];
+  onServerSermonsChange?: (items: SermonAudioItem[]) => void;
+  onServerGalleryChange?: (items: GalleryItem[]) => void;
 }
 
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({
@@ -77,6 +89,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onUpdateState,
   onBackToPublic,
   initialTab = 'jadwal',
+  sermons = [],
+  onServerSermonsChange,
+  onServerGalleryChange,
 }) => {
   // Login Form States
   const [username, setUsername] = useState('');
@@ -90,7 +105,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   React.useEffect(() => {
     const superOnlyTabs: AdminTab[] = ['keuangan', 'statistik', 'sync', 'akun'];
-    if (currentUser && currentUser.role !== 'superuser' && superOnlyTabs.includes(initialTab)) {
+    const multimediaTabs: AdminTab[] = ['galeri', 'suara'];
+    if (currentUser?.role === 'multimedia') {
+      setActiveTab(multimediaTabs.includes(initialTab) ? initialTab : 'galeri');
+    } else if (
+      currentUser &&
+      currentUser.role !== 'superuser' &&
+      (superOnlyTabs.includes(initialTab) || initialTab === 'suara')
+    ) {
       setActiveTab('jadwal');
     } else {
       setActiveTab(initialTab);
@@ -145,6 +167,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const [newPwdAdmin1, setNewPwdAdmin1] = useState('');
   const [newPwdAdmin2, setNewPwdAdmin2] = useState('');
+  const [newPwdMultimedia, setNewPwdMultimedia] = useState('');
   const [newPwdSuper, setNewPwdSuper] = useState('');
   const [waSecretariatInput, setWaSecretariatInput] = useState(
     state.profile.whatsappSecretariat || '6282355337793'
@@ -164,16 +187,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setTimeout(() => setFeedbackMsg(''), 3500);
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const uname = username.trim();
     const matched = state.users.find(
-      (u) => u.username === username.trim() && u.password === password
+      (u) => u.username === uname && u.password === password
     );
     if (!matched) {
       setLoginError('Username atau kata sandi tidak sesuai.');
       return;
     }
     setLoginError('');
+    // Obtain signed server media session token (works seamlessly with CasaOS Express server)
+    await loginAdminOnServer(uname, password);
     setPassword('');
     onLogin(matched);
   };
@@ -193,7 +219,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Masuk menggunakan akun <span className="font-mono-num font-semibold">admin1</span>,{' '}
-              <span className="font-mono-num font-semibold">admin2</span>, atau{' '}
+              <span className="font-mono-num font-semibold">admin2</span>,{' '}
+              <span className="font-mono-num font-semibold">multimedia</span>, atau{' '}
               <span className="font-mono-num font-semibold">superuser</span>.
             </p>
           </div>
@@ -209,7 +236,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="admin1 / admin2 / superuser"
+                placeholder="admin1 / admin2 / multimedia / superuser"
                 className="w-full min-h-[44px] px-3.5 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-700 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
@@ -258,17 +285,20 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   }
 
   const isSuperUser = currentUser.role === 'superuser';
+  const isMultimedia = currentUser.role === 'multimedia';
 
   const navTabs: {
     id: AdminTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     superOnly?: boolean;
+    multimediaAccess?: boolean;
   }[] = [
     { id: 'jadwal', label: 'Jadwal Ibadah', icon: CalendarDays },
     { id: 'warta', label: 'Warta Jemaat', icon: FileText },
     { id: 'liturgi', label: 'Tata Ibadah', icon: ScrollText },
-    { id: 'galeri', label: 'Galeri Foto', icon: ImageIcon },
+    { id: 'galeri', label: 'Galeri Foto', icon: ImageIcon, multimediaAccess: true },
+    { id: 'suara', label: 'Warta Suara', icon: Radio, multimediaAccess: true },
     { id: 'layanan', label: 'Layanan Jemaat', icon: HeartHandshake },
     { id: 'kuis', label: 'Kuis & Peringkat', icon: Trophy },
     { id: 'keuangan', label: 'Laporan Keuangan', icon: Wallet, superOnly: true },
@@ -277,7 +307,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'akun', label: 'Manajemen Akun', icon: KeyRound, superOnly: true },
   ];
 
-  const allowedTabs = navTabs.filter((t) => !t.superOnly || isSuperUser);
+  const allowedTabs = navTabs.filter((t) => {
+    if (isMultimedia) return Boolean(t.multimediaAccess);
+    if (t.id === 'suara') return isSuperUser;
+    return !t.superOnly || isSuperUser;
+  });
 
   // Handlers for CRUD
   const handleAddSchedule = (e: React.FormEvent) => {
@@ -482,8 +516,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   };
 
-  const handleResetPassword = (targetUsername: 'admin1' | 'admin2' | 'superuser', newPass: string) => {
-    if (newPass.trim().length < 6) {
+  const handleResetPassword = async (
+    targetUsername: 'admin1' | 'admin2' | 'multimedia' | 'superuser',
+    newPass: string
+  ) => {
+    const trimmed = newPass.trim();
+    if (trimmed.length < 6) {
       notify('Kata sandi minimal 6 karakter.');
       return;
     }
@@ -491,13 +529,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       (prev) => ({
         ...prev,
         users: prev.users.map((u) =>
-          u.username === targetUsername ? { ...u, password: newPass.trim() } : u
+          u.username === targetUsername ? { ...u, password: trimmed } : u
         ),
       }),
       'Users'
     );
+    await updateServerPasswords({ [targetUsername]: trimmed });
     if (targetUsername === 'admin1') setNewPwdAdmin1('');
     if (targetUsername === 'admin2') setNewPwdAdmin2('');
+    if (targetUsername === 'multimedia') setNewPwdMultimedia('');
     if (targetUsername === 'superuser') setNewPwdSuper('');
     notify(`Kata sandi untuk ${targetUsername} berhasil diperbarui.`);
   };
@@ -1238,12 +1278,17 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* TAB: GALERI FOTO */}
           {activeTab === 'galeri' && (
             <div className="space-y-6">
+              <AdminGalleryFoldersPanel
+                onPublicGallerySynced={(items) => onServerGalleryChange?.(items)}
+                onNotify={notify}
+              />
+
               <form
                 onSubmit={handleAddGallery}
                 className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 space-y-4"
               >
                 <h2 className="font-display text-lg font-bold text-[#C2410C] dark:text-white">
-                  Tambah Foto Kegiatan (Google Drive)
+                  Tambah Foto Kegiatan Alternatif (Tautan Google Drive)
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <input
@@ -1322,6 +1367,15 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 ))}
               </div>
             </div>
+          )}
+
+          {/* TAB: WARTA SUARA (AUDIO KHOTBAH CASAOS) */}
+          {activeTab === 'suara' && (isMultimedia || isSuperUser) && (
+            <AdminWartaSuaraPanel
+              sermons={sermons}
+              onSermonsUpdated={(items) => onServerSermonsChange?.(items)}
+              onNotify={notify}
+            />
           )}
 
           {/* SUPERUSER ONLY: KEUANGAN */}
@@ -2149,6 +2203,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     label: 'admin2 (Urusan Ibadah & Liturgi)',
                     val: newPwdAdmin2,
                     setter: setNewPwdAdmin2,
+                  },
+                  {
+                    username: 'multimedia' as const,
+                    label: 'multimedia (Tim Multimedia — Warta Suara & Galeri Foto)',
+                    val: newPwdMultimedia,
+                    setter: setNewPwdMultimedia,
                   },
                   {
                     username: 'superuser' as const,

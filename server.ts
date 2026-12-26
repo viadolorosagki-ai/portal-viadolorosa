@@ -1,9 +1,10 @@
-import express from 'express';
+import express, { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { GoogleGenAI, Type } from '@google/genai';
 import dotenv from 'dotenv';
+import multer from 'multer';
 import {
   buildServiceRequestItem,
   serviceRequestToSheetRow,
@@ -16,7 +17,18 @@ import {
   QuizLeaderboardSortKey,
   quizAttemptToSheetRow,
 } from './src/services/quizLeaderboardHelpers';
-import type { QuizAttemptRecord } from './src/types';
+import {
+  assertSafeSubpath,
+  extractYoutubeVideoId,
+  sanitizeFilename,
+  sanitizeFolderName,
+} from './src/services/mediaStorageHelpers';
+import {
+  ServerMediaManager,
+  getGalleryMediaType,
+  isAllowedAudioFile,
+} from './serverMediaManager';
+import type { QuizAttemptRecord, SermonAudioItem, UserRole } from './src/types';
 
 dotenv.config();
 
@@ -70,6 +82,93 @@ function saveQuizAttemptsToDisk(attempts: QuizAttemptRecord[]): void {
 }
 
 let quizAttemptsStore: QuizAttemptRecord[] = loadQuizAttemptsFromDisk();
+const mediaManager = new ServerMediaManager(quizDataDir);
+
+// Run 6-month (180-day) cleanup on startup and every 12 hours for Galeri/<activity>/semua foto/
+mediaManager.runStagingCleanup('auto');
+setInterval(() => {
+  mediaManager.runStagingCleanup('auto');
+}, 12 * 60 * 60 * 1000).unref();
+
+function extractBearerOrQueryToken(req: Request): string {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) {
+    return auth.slice(7).trim();
+  }
+  const q = req.query.token;
+  return typeof q === 'string' ? q.trim() : '';
+}
+
+function requireAdminRole(allowedRoles: Exclude<UserRole, 'jemaat'>[]) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const token = extractBearerOrQueryToken(req);
+    const verified = mediaManager.verifyToken(token);
+    if (!verified || !allowedRoles.includes(verified.role)) {
+      return res.status(401).json({
+        ok: false,
+        error: 'Sesi admin berakhir atau tidak memiliki izin. Silakan login ulang di Dashboard.',
+      });
+    }
+    return next();
+  };
+}
+
+const audioUpload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => {
+      fs.mkdirSync(mediaManager.audioDir, { recursive: true });
+      cb(null, mediaManager.audioDir);
+    },
+    filename: (_req, file, cb) => {
+      const safe = sanitizeFilename(file.originalname);
+      const ext = path.extname(safe) || '.mp3';
+      const stem = path.basename(safe, ext);
+      cb(null, `${new Date().toISOString().slice(0, 10)}-${stem}-${Date.now().toString(36)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 120 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => {
+    if (!isAllowedAudioFile(file.originalname)) {
+      cb(new Error('Format audio harus .mp3, .m4a, .aac, .ogg, atau .wav.'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const galleryStagingUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, _file, cb) => {
+      try {
+        const cleanFolder = sanitizeFolderName(decodeURIComponent(String(req.params.folder || '')));
+        if (!cleanFolder) {
+          cb(new Error('Nama folder kegiatan tidak valid.'), '');
+          return;
+        }
+        mediaManager.ensureActivityFolder({ folderName: cleanFolder });
+        const stagingDir = assertSafeSubpath(mediaManager.galeriDir, cleanFolder, 'semua foto');
+        fs.mkdirSync(stagingDir, { recursive: true });
+        cb(null, stagingDir);
+      } catch (err) {
+        cb(err instanceof Error ? err : new Error('Folder tidak valid'), '');
+      }
+    },
+    filename: (_req, file, cb) => {
+      const safe = sanitizeFilename(file.originalname);
+      const ext = path.extname(safe) || '.jpg';
+      const stem = path.basename(safe, ext);
+      cb(null, `${stem}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}${ext}`);
+    },
+  }),
+  limits: { fileSize: 100 * 1024 * 1024, files: 30 },
+  fileFilter: (_req, file, cb) => {
+    if (!getGalleryMediaType(file.originalname)) {
+      cb(new Error('Format file harus foto (.jpg/.png/.webp) atau video (.mp4/.mov/.webm).'));
+      return;
+    }
+    cb(null, true);
+  },
+});
 
 function getValidatedGasUrl(action: 'pull' | 'raw' = 'pull'): string | null {
   const raw = (process.env.GOOGLE_APPS_SCRIPT_URL || '').trim();
@@ -533,6 +632,426 @@ async function startServer() {
     } finally {
       clearTimeout(timer);
     }
+  });
+
+  // ---------------- ADMIN MEDIA AUTH ----------------
+  app.post('/api/admin/auth', (req, res) => {
+    const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+    if (!username || !password) {
+      return res.status(400).json({ ok: false, error: 'Username dan kata sandi wajib diisi.' });
+    }
+    const authResult = mediaManager.authenticateAdmin(username, password);
+    if (!authResult) {
+      return res.status(401).json({ ok: false, error: 'Username atau kata sandi tidak sesuai.' });
+    }
+    return res.json({ ok: true, ...authResult });
+  });
+
+  app.post('/api/admin/passwords', requireAdminRole(['superuser']), (req, res) => {
+    const updates = req.body as Record<string, unknown> | undefined;
+    if (!updates || typeof updates !== 'object') {
+      return res.status(400).json({ ok: false, error: 'Data pembaruan sandi tidak valid.' });
+    }
+    mediaManager.updateAdminPasswords({
+      admin1: typeof updates.admin1 === 'string' ? updates.admin1 : undefined,
+      admin2: typeof updates.admin2 === 'string' ? updates.admin2 : undefined,
+      multimedia: typeof updates.multimedia === 'string' ? updates.multimedia : undefined,
+      superuser: typeof updates.superuser === 'string' ? updates.superuser : undefined,
+    });
+    return res.json({ ok: true, message: 'Kata sandi server diperbarui.' });
+  });
+
+  // ---------------- WARTA SUARA MEDIA ROUTES ----------------
+  app.get('/api/media/sermons', (_req, res) => {
+    return res.json({
+      ok: true,
+      sermons: mediaManager.listSermons(),
+    });
+  });
+
+  app.get('/api/media/audio/:filename', (req, res) => {
+    try {
+      const cleanName = sanitizeFilename(decodeURIComponent(req.params.filename || ''));
+      if (!cleanName || !isAllowedAudioFile(cleanName)) {
+        return res.status(400).json({ ok: false, error: 'Nama file audio tidak valid.' });
+      }
+      const target = assertSafeSubpath(mediaManager.audioDir, cleanName);
+      if (!fs.existsSync(target)) {
+        return res.status(404).json({ ok: false, error: 'File audio tidak ditemukan.' });
+      }
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+      return res.sendFile(target);
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Permintaan file audio tidak valid.' });
+    }
+  });
+
+  app.post(
+    '/api/media/sermons/upload',
+    requireAdminRole(['multimedia', 'superuser']),
+    audioUpload.single('audio'),
+    (req, res) => {
+      const body = req.body as Record<string, unknown> | undefined;
+      const title = typeof body?.title === 'string' ? body.title.trim() : '';
+      const preacher = typeof body?.preacher === 'string' ? body.preacher.trim() : '';
+      const dateLabel = typeof body?.dateLabel === 'string' ? body.dateLabel.trim() : '';
+      const scripture = typeof body?.scripture === 'string' ? body.scripture.trim() : '-';
+      const description = typeof body?.description === 'string' ? body.description.trim() : '';
+      const rawCat = typeof body?.category === 'string' ? body.category.trim() : 'Khotbah Minggu';
+      const category: SermonAudioItem['category'] =
+        rawCat === 'Khotbah Unsur' || rawCat === 'Renungan Suara' ? rawCat : 'Khotbah Minggu';
+      const durationSeconds = Math.max(
+        60,
+        Number.parseInt(String(body?.durationSeconds || '600'), 10) || 600
+      );
+      const rawKeyPoints = typeof body?.keyPoints === 'string' ? body.keyPoints : '';
+      const keyPoints = rawKeyPoints
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const externalAudioUrl =
+        typeof body?.externalAudioUrl === 'string' && /^https:\/\//i.test(body.externalAudioUrl.trim())
+          ? body.externalAudioUrl.trim()
+          : undefined;
+
+      if (!title || !preacher || (!req.file && !externalAudioUrl)) {
+        if (req.file && fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+        }
+        return res.status(400).json({
+          ok: false,
+          error: 'Judul khotbah, nama pengkhotbah, dan file audio (.mp3/.m4a) wajib diisi.',
+        });
+      }
+
+      const item = mediaManager.addUploadedSermon({
+        title,
+        category,
+        preacher,
+        dateLabel: dateLabel || new Date().toLocaleDateString('id-ID'),
+        scripture,
+        durationSeconds,
+        description: description || `Rekaman ${category} di GKI Viadolorosa Malatiulus.`,
+        keyPoints: keyPoints.length > 0 ? keyPoints : ['Dengarkan firman Tuhan dengan penuh syukur.'],
+        filename: req.file?.filename,
+        sizeBytes: req.file?.size,
+        externalAudioUrl,
+      });
+
+      return res.json({
+        ok: true,
+        sermon: item,
+        message: 'Rekaman khotbah tersimpan ke server CasaOS.',
+      });
+    }
+  );
+
+  app.delete(
+    '/api/media/sermons/:id',
+    requireAdminRole(['multimedia', 'superuser']),
+    (req, res) => {
+      const removed = mediaManager.deleteSermon(String(req.params.id || ''));
+      if (!removed) {
+        return res.status(404).json({ ok: false, error: 'Rekaman khotbah tidak ditemukan.' });
+      }
+      return res.json({ ok: true, message: 'Rekaman khotbah dihapus dari server.' });
+    }
+  );
+
+  // ---------------- GALERI & MULTIMEDIA FOLDERS ROUTES ----------------
+  app.get('/api/media/gallery-public', (_req, res) => {
+    return res.json({
+      ok: true,
+      items: mediaManager.listPublicGalleryItems(),
+    });
+  });
+
+  app.get('/api/media/gallery-files/:folder/:scope/:filename', (req, res) => {
+    try {
+      const cleanFolder = sanitizeFolderName(decodeURIComponent(req.params.folder || ''));
+      const rawScope = String(req.params.scope || '');
+      const cleanFile = sanitizeFilename(decodeURIComponent(req.params.filename || ''));
+      if (!cleanFolder || !cleanFile || !getGalleryMediaType(cleanFile)) {
+        return res.status(400).json({ ok: false, error: 'Parameter file galeri tidak valid.' });
+      }
+
+      if (rawScope === 'staging') {
+        const token = extractBearerOrQueryToken(req);
+        const verified = mediaManager.verifyToken(token);
+        if (!verified) {
+          return res.status(401).json({ ok: false, error: 'Akses pratinjau membutuhkan login Multimedia/Admin.' });
+        }
+        const target = assertSafeSubpath(mediaManager.galeriDir, cleanFolder, 'semua foto', cleanFile);
+        if (!fs.existsSync(target)) {
+          return res.status(404).json({ ok: false, error: 'File sementara tidak ditemukan.' });
+        }
+        res.setHeader('Cache-Control', 'private, max-age=3600');
+        return res.sendFile(target);
+      }
+
+      if (rawScope === 'upload') {
+        const target = assertSafeSubpath(mediaManager.galeriDir, cleanFolder, 'upload', cleanFile);
+        if (!fs.existsSync(target)) {
+          return res.status(404).json({ ok: false, error: 'File galeri tidak ditemukan.' });
+        }
+        res.setHeader('Cache-Control', 'public, max-age=604800');
+        return res.sendFile(target);
+      }
+
+      return res.status(400).json({ ok: false, error: 'Scope folder galeri tidak dikenali.' });
+    } catch {
+      return res.status(400).json({ ok: false, error: 'Akses file galeri tidak valid.' });
+    }
+  });
+
+  app.get(
+    '/api/media/gallery/folders',
+    requireAdminRole(['multimedia', 'superuser', 'admin1', 'admin2']),
+    (_req, res) => {
+      return res.json({
+        ok: true,
+        folders: mediaManager.listFolders(),
+        storage: mediaManager.getStorageSummary(),
+      });
+    }
+  );
+
+  app.post(
+    '/api/media/gallery/folders',
+    requireAdminRole(['multimedia', 'superuser', 'admin1', 'admin2']),
+    (req, res) => {
+      try {
+        const folderName = sanitizeFolderName(String(req.body?.folderName || ''));
+        const category = typeof req.body?.category === 'string' ? req.body.category.trim() : 'Ibadah Raya';
+        const dateLabel = typeof req.body?.dateLabel === 'string' ? req.body.dateLabel.trim() : '';
+        if (!folderName) {
+          return res.status(400).json({ ok: false, error: 'Nama kegiatan folder wajib diisi.' });
+        }
+        mediaManager.ensureActivityFolder({ folderName, category, dateLabel });
+        return res.json({
+          ok: true,
+          folders: mediaManager.listFolders(),
+          storage: mediaManager.getStorageSummary(),
+          message: `Folder kegiatan "${folderName}" (sub-folder semua foto & upload) siap digunakan.`,
+        });
+      } catch (err) {
+        return res.status(400).json({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Gagal membuat folder.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/media/gallery/folders/:folder/staging',
+    requireAdminRole(['multimedia', 'superuser', 'admin1', 'admin2']),
+    galleryStagingUpload.array('files', 30),
+    (req, res) => {
+      try {
+        const cleanFolder = sanitizeFolderName(decodeURIComponent(req.params.folder || ''));
+        mediaManager.recordStagingUpload(cleanFolder);
+        const uploadedCount = Array.isArray(req.files) ? req.files.length : 0;
+        return res.json({
+          ok: true,
+          uploadedCount,
+          folders: mediaManager.listFolders(),
+          storage: mediaManager.getStorageSummary(),
+          message: `${uploadedCount} file berhasil diunggah ke "${cleanFolder}/semua foto" (disimpan sementara 6 bulan).`,
+        });
+      } catch (err) {
+        return res.status(400).json({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Gagal mengunggah file ke folder.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/media/gallery/folders/:folder/publish',
+    requireAdminRole(['multimedia', 'superuser', 'admin1', 'admin2']),
+    (req, res) => {
+      try {
+        const cleanFolder = sanitizeFolderName(decodeURIComponent(req.params.folder || ''));
+        const filenames = Array.isArray(req.body?.filenames)
+          ? req.body.filenames.map((s: unknown) => String(s))
+          : [];
+        if (!cleanFolder || filenames.length === 0) {
+          return res.status(400).json({ ok: false, error: 'Pilih minimal 1 file untuk ditayangkan ke Galeri.' });
+        }
+        const title = typeof req.body?.title === 'string' ? req.body.title : undefined;
+        const caption = typeof req.body?.caption === 'string' ? req.body.caption : undefined;
+        const category = typeof req.body?.category === 'string' ? req.body.category : undefined;
+        const dateLabel = typeof req.body?.dateLabel === 'string' ? req.body.dateLabel : undefined;
+
+        const result = mediaManager.publishFromStaging({
+          folderName: cleanFolder,
+          filenames,
+          title,
+          caption,
+          category,
+          dateLabel,
+        });
+
+        return res.json({
+          ok: true,
+          movedCount: result.movedCount,
+          folders: mediaManager.listFolders(),
+          items: mediaManager.listPublicGalleryItems(),
+          storage: mediaManager.getStorageSummary(),
+          message: `${result.movedCount} file pilihan dipindahkan ke "${cleanFolder}/upload" & tayang permanen di Galeri Jemaat.`,
+        });
+      } catch (err) {
+        return res.status(400).json({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Gagal memindahkan file ke Galeri.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/media/gallery/folders/:folder/youtube',
+    requireAdminRole(['multimedia', 'superuser', 'admin1', 'admin2']),
+    (req, res) => {
+      try {
+        const cleanFolder = sanitizeFolderName(decodeURIComponent(req.params.folder || ''));
+        const rawUrl = typeof req.body?.youtubeUrl === 'string' ? req.body.youtubeUrl : '';
+        const ytId = extractYoutubeVideoId(rawUrl);
+        if (!cleanFolder || !ytId) {
+          return res.status(400).json({
+            ok: false,
+            error: 'Masukkan tautan YouTube yang valid (youtube.com atau youtu.be).',
+          });
+        }
+        const title = typeof req.body?.title === 'string' ? req.body.title : cleanFolder;
+        const category = typeof req.body?.category === 'string' ? req.body.category : undefined;
+        const dateLabel = typeof req.body?.dateLabel === 'string' ? req.body.dateLabel : undefined;
+
+        mediaManager.addYoutubeToFolder({
+          folderName: cleanFolder,
+          youtubeId: ytId,
+          title,
+          category,
+          dateLabel,
+        });
+
+        return res.json({
+          ok: true,
+          folders: mediaManager.listFolders(),
+          items: mediaManager.listPublicGalleryItems(),
+          storage: mediaManager.getStorageSummary(),
+          message: 'Tautan video YouTube berhasil ditambahkan ke Galeri (hemat disk CasaOS).',
+        });
+      } catch (err) {
+        return res.status(400).json({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Gagal menyimpan tautan video.',
+        });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/media/gallery/folders/:folder/staging/:filename',
+    requireAdminRole(['multimedia', 'superuser']),
+    (req, res) => {
+      try {
+        const cleanFolder = sanitizeFolderName(decodeURIComponent(req.params.folder || ''));
+        const cleanFile = sanitizeFilename(decodeURIComponent(req.params.filename || ''));
+        const deleted = mediaManager.deleteStagingFile(cleanFolder, cleanFile);
+        if (!deleted) {
+          return res.status(404).json({ ok: false, error: 'File sementara tidak ditemukan.' });
+        }
+        return res.json({
+          ok: true,
+          folders: mediaManager.listFolders(),
+          storage: mediaManager.getStorageSummary(),
+          message: 'File sementara dihapus dari folder semua foto.',
+        });
+      } catch {
+        return res.status(400).json({ ok: false, error: 'Gagal menghapus file sementara.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/media/gallery/folders/:folder/empty-staging',
+    requireAdminRole(['multimedia', 'superuser']),
+    (req, res) => {
+      try {
+        const cleanFolder = sanitizeFolderName(decodeURIComponent(req.params.folder || ''));
+        const result = mediaManager.emptyStagingFolder(cleanFolder);
+        return res.json({
+          ok: true,
+          ...result,
+          folders: mediaManager.listFolders(),
+          storage: mediaManager.getStorageSummary(),
+          message: `${result.deletedFiles} file sisa di "${cleanFolder}/semua foto" berhasil dibersihkan. Folder upload tetap aman.`,
+        });
+      } catch (err) {
+        return res.status(400).json({
+          ok: false,
+          error: err instanceof Error ? err.message : 'Gagal membersihkan folder.',
+        });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/media/gallery/folders/:folder/published/:itemId',
+    requireAdminRole(['multimedia', 'superuser', 'admin1', 'admin2']),
+    (req, res) => {
+      try {
+        const cleanFolder = sanitizeFolderName(decodeURIComponent(req.params.folder || ''));
+        const itemId = decodeURIComponent(req.params.itemId || '');
+        const deleted = mediaManager.deletePublishedItem(cleanFolder, itemId);
+        if (!deleted) {
+          return res.status(404).json({ ok: false, error: 'Item galeri tidak ditemukan.' });
+        }
+        return res.json({
+          ok: true,
+          folders: mediaManager.listFolders(),
+          items: mediaManager.listPublicGalleryItems(),
+          storage: mediaManager.getStorageSummary(),
+          message: 'Item galeri dihapus dari folder upload.',
+        });
+      } catch {
+        return res.status(400).json({ ok: false, error: 'Gagal menghapus item galeri.' });
+      }
+    }
+  );
+
+  app.post('/api/media/cleanup', requireAdminRole(['multimedia', 'superuser']), (_req, res) => {
+    const log = mediaManager.runStagingCleanup('manual');
+    return res.json({
+      ok: true,
+      log,
+      folders: mediaManager.listFolders(),
+      storage: mediaManager.getStorageSummary(),
+      message:
+        log.deletedFiles > 0
+          ? `${log.deletedFiles} file kadaluwarsa (>6 bulan) di folder semua foto telah dihapus permanen.`
+          : 'Tidak ada file sementara yang melewati batas 6 bulan saat ini.',
+    });
+  });
+
+  app.use('/api/media', (err: unknown, _req: Request, res: Response, next: NextFunction) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          ok: false,
+          error: 'Ukuran file melebihi batas maksimal server (maks 100 MB untuk foto/video pendek, 120 MB untuk audio khotbah).',
+        });
+      }
+      return res.status(400).json({ ok: false, error: `Gagal mengunggah file: ${err.message}` });
+    }
+    if (err instanceof Error) {
+      return res.status(400).json({ ok: false, error: err.message });
+    }
+    return next(err);
   });
 
   app.post('/api/gemini/quiz-devotion', async (req, res) => {

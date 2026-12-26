@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { PageId, PortalState } from '../types';
 import { ChurchEmblem } from '../components/ChurchVisuals';
+import { getUpcomingChurchEvent } from '../services/mediaStorageHelpers';
 
 interface HomePageProps {
   state: PortalState;
@@ -99,6 +100,8 @@ export const HomePage: React.FC<HomePageProps> = ({ state, onNavigate }) => {
     return DAILY_VERSES[index] || DAILY_VERSES[0];
   }, []);
 
+  const upcomingEvent = useMemo(() => getUpcomingChurchEvent(), []);
+
   const handleShare = async () => {
     const text = `✨ AYAT HARI INI — GKI VIADOLOROSA MALATIULUS\n\n“${todayVerse.text}”\n— ${todayVerse.ref}\n\nGKI Viadolorosa Malatiulus (Klasis Sorong). Tuhan Yesus memberkati!`;
     if (navigator.share) {
@@ -171,6 +174,37 @@ export const HomePage: React.FC<HomePageProps> = ({ state, onNavigate }) => {
               </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Agenda Hari Besar Gerejawi Mendatang */}
+      <section aria-label="Agenda Gerejawi Mendatang" className="w-full">
+        <div className="rounded-2xl bg-amber-50/80 dark:bg-[#1E293B] border border-[#D4AF37]/40 px-4 py-3.5 sm:px-5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#C2410C] dark:bg-[#D4AF37] text-white dark:text-[#0B1120] flex flex-col items-center justify-center shrink-0 font-mono-num">
+              <span className="text-[11px] font-bold leading-none">
+                {upcomingEvent.daysLeft === 0 ? 'HARI' : `H-${upcomingEvent.daysLeft}`}
+              </span>
+              <span className="text-[9px] font-semibold uppercase leading-tight">
+                {upcomingEvent.daysLeft === 0 ? 'INI' : 'Lagi'}
+              </span>
+            </div>
+            <div className="min-w-0">
+              <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
+                {upcomingEvent.title} · {upcomingEvent.dateLabel}
+              </p>
+              <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                {upcomingEvent.subtitle}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('jadwal')}
+            className="text-xs font-semibold text-[#C2410C] dark:text-[#E5A93C] hover:underline shrink-0 cursor-pointer"
+          >
+            Lihat Jadwal →
+          </button>
         </div>
       </section>
 

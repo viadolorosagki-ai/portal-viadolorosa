@@ -1,7 +1,8 @@
 import React from 'react';
-import { Cake, Download, FileText, HeartPulse, Megaphone } from 'lucide-react';
+import { Cake, Download, FileText, HeartPulse, Megaphone, Share2 } from 'lucide-react';
 import { WartaData } from '../types';
 import { ReadingToolbar } from '../components/ReadingToolbar';
+import { buildBirthdayWhatsappText } from '../services/mediaStorageHelpers';
 
 interface WartaPageProps {
   warta: WartaData;
@@ -96,18 +97,32 @@ export const WartaPage: React.FC<WartaPageProps> = ({
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {warta.birthdays.map((b) => (
-              <div key={b.id} className="py-3 first:pt-0 last:pb-0">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="reading-scaled font-semibold text-slate-900 dark:text-white">
-                    {b.name}
+              <div key={b.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <p className="reading-scaled font-semibold text-slate-900 dark:text-white truncate">
+                      {b.name}
+                    </p>
+                    <span className="text-xs font-mono-num font-semibold text-[#C2410C] dark:text-[#E5A93C] shrink-0">
+                      {b.dateLabel}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {b.type} · {b.wilayah}
                   </p>
-                  <span className="text-xs font-mono-num font-semibold text-[#C2410C] dark:text-[#E5A93C] shrink-0">
-                    {b.dateLabel}
-                  </span>
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  {b.type} · {b.wilayah}
-                </p>
+                <a
+                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                    buildBirthdayWhatsappText(b)
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="min-h-[32px] px-2.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                  title="Kirim Ucapan Selamat via WhatsApp"
+                >
+                  <Share2 className="w-3 h-3" />
+                  <span>Ucapan WA</span>
+                </a>
               </div>
             ))}
           </div>

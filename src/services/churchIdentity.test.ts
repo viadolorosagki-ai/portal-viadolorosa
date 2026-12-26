@@ -416,4 +416,173 @@ describe('quizLeaderboardHelpers scoring, period evaluation, and export', () => 
   });
 });
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  STAGING_RETENTION_DAYS,
+  assertSafeSubpath,
+  buildBirthdayWhatsappText,
+  buildScheduleWhatsappText,
+  extractYoutubeVideoId,
+  getStagingExpiryInfo,
+  getUpcomingChurchEvent,
+  sanitizeFilename,
+  sanitizeFolderName,
+} from './mediaStorageHelpers';
+import { ServerMediaManager } from '../../serverMediaManager';
+
+describe('mediaStorageHelpers & bonus shortcuts', () => {
+  it('sanitizes folder names, filenames, and blocks directory traversal attempts', () => {
+    assert.equal(
+      sanitizeFolderName('Natal Jemaat GKI Viadolorosa 28-12-2026'),
+      'Natal Jemaat GKI Viadolorosa 28-12-2026'
+    );
+    assert.equal(sanitizeFolderName('../etc/passwd'), 'etc passwd');
+    assert.equal(sanitizeFolderName('..'), '');
+    assert.equal(sanitizeFilename('../../evil photo (1).JPG'), 'evil-photo-1.jpg');
+
+    const base = '/tmp/galeri-root';
+    assert.equal(
+      assertSafeSubpath(base, 'Natal 2026', 'upload'),
+      path.resolve(base, 'Natal 2026', 'upload')
+    );
+    assert.throws(() => assertSafeSubpath(base, '../outside'));
+    assert.throws(() => assertSafeSubpath(base, 'a/b'));
+  });
+
+  it('computes 180-day expiry countdown and 7-day warning accurately', () => {
+    const now = Date.UTC(2026, 11, 28);
+    const dayMs = 24 * 60 * 60 * 1000;
+
+    const fresh = getStagingExpiryInfo(now - 10 * dayMs, now, STAGING_RETENTION_DAYS);
+    assert.equal(fresh.isExpired, false);
+    assert.equal(fresh.isWarning, false);
+    assert.equal(fresh.daysLeft, 170);
+
+    const warning = getStagingExpiryInfo(now - 175 * dayMs, now, STAGING_RETENTION_DAYS);
+    assert.equal(warning.isExpired, false);
+    assert.equal(warning.isWarning, true);
+    assert.equal(warning.daysLeft, 5);
+
+    const expired = getStagingExpiryInfo(now - 181 * dayMs, now, STAGING_RETENTION_DAYS);
+    assert.equal(expired.isExpired, true);
+    assert.equal(expired.daysLeft, 0);
+  });
+
+  it('extracts YouTube IDs, computes upcoming church feasts, and builds WhatsApp share text', () => {
+    assert.equal(extractYoutubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ'), 'dQw4w9WgXcQ');
+    assert.equal(extractYoutubeVideoId('https://youtu.be/dQw4w9WgXcQ?t=12'), 'dQw4w9WgXcQ');
+    assert.equal(extractYoutubeVideoId('https://example.com/not-yt'), '');
+
+    const feast = getUpcomingChurchEvent(new Date('2026-12-20T09:00:00+09:00'));
+    assert.ok(feast.title.includes('Natal Yesus Kristus 2026'));
+    assert.equal(feast.daysLeft, 5);
+
+    const bdayMsg = buildBirthdayWhatsappText({
+      id: 'b1',
+      name: 'Bapak Y. Wambrauw',
+      type: 'HUT Kelahiran',
+      dateLabel: '28 Desember',
+      wilayah: 'Rayon I · KSP 1',
+    });
+    assert.ok(bdayMsg.includes('Bapak Y. Wambrauw'));
+    assert.ok(bdayMsg.includes('Bilangan 6:24-25'));
+
+    const schMsg = buildScheduleWhatsappText(INITIAL_PORTAL_STATE.schedules[0]);
+    assert.ok(schMsg.includes('GKI VIADOLOROSA MALATIULUS'));
+    assert.ok(schMsg.includes(INITIAL_PORTAL_STATE.schedules[0].title));
+  });
+});
+
+describe('ServerMediaManager folder isolation, 6-month semua foto cleanup & upload permanence', () => {
+  it('deletes expired semua foto files (>=180 days) while keeping upload/ permanent forever', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'viadolorosa-media-test-'));
+    try {
+      const mgr = new ServerMediaManager(tmpDir);
+
+      // Multimedia user auth works with signed HMAC token
+      const badAuth = mgr.authenticateAdmin('multimedia', 'salah');
+      assert.equal(badAuth, null);
+      const auth = mgr.authenticateAdmin('multimedia', 'viadolorosa-multimedia');
+      assert.ok(auth);
+      assert.equal(auth.user.role, 'multimedia');
+      assert.equal(mgr.verifyToken(auth.token)?.role, 'multimedia');
+
+      // Create activity folder (Natal Jemaat GKI Viadolorosa 28-12-2026) -> semua foto & upload
+      const folderName = 'Natal Jemaat GKI Viadolorosa 28-12-2026';
+      mgr.ensureActivityFolder({
+        folderName,
+        category: 'Hari Raya Gerejawi',
+        dateLabel: '28 Desember 2026',
+      });
+
+      const stagingDir = path.join(mgr.galeriDir, folderName, 'semua foto');
+      const uploadDir = path.join(mgr.galeriDir, folderName, 'upload');
+      assert.equal(fs.existsSync(stagingDir), true);
+      assert.equal(fs.existsSync(uploadDir), true);
+
+      // Write 3 staging files: 1 selected to publish, 1 fresh unused, 1 expired unused (>180 days)
+      const selectedFile = path.join(stagingDir, 'terpilih.jpg');
+      const freshFile = path.join(stagingDir, 'baru-sisa.jpg');
+      const expiredFile = path.join(stagingDir, 'lama-sisa.jpg');
+      fs.writeFileSync(selectedFile, Buffer.from('selected-photo-bytes'));
+      fs.writeFileSync(freshFile, Buffer.from('fresh-photo-bytes'));
+      fs.writeFileSync(expiredFile, Buffer.from('expired-photo-bytes'));
+
+      // Publish selectedFile into upload/
+      const pubRes = mgr.publishFromStaging({
+        folderName,
+        filenames: ['terpilih.jpg'],
+        title: 'Malam Natal 2026',
+        caption: 'Paduan suara malam Natal',
+      });
+      assert.equal(pubRes.movedCount, 1);
+      assert.equal(fs.existsSync(selectedFile), false);
+      const uploadedPath = path.join(uploadDir, 'terpilih.jpg');
+      assert.equal(fs.existsSync(uploadedPath), true);
+
+      // Backdate BOTH expiredFile (semua foto) AND uploadedPath (upload) to 200 days ago
+      const nowMs = Date.now();
+      const oldTime = new Date(nowMs - 200 * 24 * 60 * 60 * 1000);
+      fs.utimesSync(expiredFile, oldTime, oldTime);
+      fs.utimesSync(uploadedPath, oldTime, oldTime);
+
+      // Run 6-month cleanup
+      const cleanup = mgr.runStagingCleanup('manual', nowMs, 180);
+      assert.equal(cleanup.deletedFiles, 1);
+      assert.equal(fs.existsSync(expiredFile), false, 'Expired file in semua foto must be deleted');
+      assert.equal(fs.existsSync(freshFile), true, 'Fresh file in semua foto must remain');
+      assert.equal(
+        fs.existsSync(uploadedPath),
+        true,
+        'Published file in upload/ MUST remain permanently regardless of age'
+      );
+
+      // Sermon audio catalog test
+      const dummyAudio = path.join(mgr.audioDir, 'khotbah-minggu.mp3');
+      fs.writeFileSync(dummyAudio, Buffer.from('ID3-dummy-mp3-data'));
+      const sermon = mgr.addUploadedSermon({
+        title: 'Kasih Kristus',
+        category: 'Khotbah Minggu',
+        preacher: 'Pdt. Y. Rumere',
+        dateLabel: 'Minggu, 28 Desember 2026',
+        scripture: 'Yohanes 3:16',
+        durationSeconds: 1800,
+        description: 'Khotbah Minggu Adven',
+        keyPoints: ['Kasih Allah nyata'],
+        filename: 'khotbah-minggu.mp3',
+        sizeBytes: 18,
+      });
+      assert.equal(mgr.listSermons().length, 1);
+      assert.equal(mgr.deleteSermon(sermon.id), true);
+      assert.equal(mgr.listSermons().length, 0);
+      assert.equal(fs.existsSync(dummyAudio), false);
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+});
+
+
 
