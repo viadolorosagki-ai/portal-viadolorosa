@@ -23,11 +23,13 @@ export function normalizeDriveImageUrl(url?: string): string {
   return trimmed;
 }
 
+export const DEFAULT_LOCAL_LOGO_URL = '/Logo_GKI_Big.png?v=20261226';
+
 export const ChurchEmblem: React.FC<EmblemProps> = ({ logoUrl, size = 'md' }) => {
   const customUrl = normalizeDriveImageUrl(logoUrl);
   const hasCustom = Boolean(
     customUrl &&
-      customUrl !== '/Logo_GKI_Big.png' &&
+      !customUrl.startsWith('/Logo_GKI_Big.png') &&
       customUrl !== '/assets/aistudio/Logo_GKI_Big_d5a1def2.png'
   );
   const [stage, setStage] = useState<'custom' | 'local' | 'bundled' | 'svg'>(
@@ -62,7 +64,7 @@ export const ChurchEmblem: React.FC<EmblemProps> = ({ logoUrl, size = 'md' }) =>
   if (stage === 'local') {
     return (
       <img
-        src="/Logo_GKI_Big.png"
+        src={DEFAULT_LOCAL_LOGO_URL}
         alt="Logo GKI di Tanah Papua"
         onError={() => setStage('bundled')}
         className={`${dims} object-contain drop-shadow-sm shrink-0`}

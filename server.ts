@@ -440,7 +440,24 @@ async function startServer() {
       express.static(distDir, {
         index: 'index.html',
         dotfiles: 'allow',
-        maxAge: '1h',
+        setHeaders: (res, filePath) => {
+          const normalized = filePath.replace(/\\/g, '/');
+          if (
+            normalized.endsWith('/index.html') ||
+            normalized.endsWith('/sw.js') ||
+            normalized.endsWith('/registerSW.js') ||
+            normalized.endsWith('/manifest.webmanifest') ||
+            /\/workbox-[^/]+\.js$/i.test(normalized)
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            return;
+          }
+          if (normalized.includes('/assets/')) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            return;
+          }
+          res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+        },
       })
     );
 
@@ -449,6 +466,7 @@ async function startServer() {
     });
 
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   } else {
