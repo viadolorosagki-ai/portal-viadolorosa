@@ -9,6 +9,9 @@ interface EmblemProps {
 export function normalizeDriveImageUrl(url?: string): string {
   if (!url) return '';
   const trimmed = url.trim();
+  if (/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\//i.test(trimmed)) {
+    return '';
+  }
   const fileMatch = trimmed.match(/drive\.google\.com\/file\/d\/([^/?#]+)/);
   if (fileMatch && fileMatch[1]) {
     return `https://lh3.googleusercontent.com/d/${fileMatch[1]}`;
@@ -22,8 +25,14 @@ export function normalizeDriveImageUrl(url?: string): string {
 
 export const ChurchEmblem: React.FC<EmblemProps> = ({ logoUrl, size = 'md' }) => {
   const customUrl = normalizeDriveImageUrl(logoUrl);
-  const hasCustom = Boolean(customUrl && customUrl !== '/Logo_GKI_Big.png');
-  const [stage, setStage] = useState<'custom' | 'local' | 'svg'>(hasCustom ? 'custom' : 'local');
+  const hasCustom = Boolean(
+    customUrl &&
+      customUrl !== '/Logo_GKI_Big.png' &&
+      customUrl !== '/assets/aistudio/Logo_GKI_Big_d5a1def2.png'
+  );
+  const [stage, setStage] = useState<'custom' | 'local' | 'bundled' | 'svg'>(
+    hasCustom ? 'custom' : 'local'
+  );
 
   useEffect(() => {
     setStage(hasCustom ? 'custom' : 'local');
@@ -55,6 +64,17 @@ export const ChurchEmblem: React.FC<EmblemProps> = ({ logoUrl, size = 'md' }) =>
       <img
         src="/Logo_GKI_Big.png"
         alt="Logo GKI di Tanah Papua"
+        onError={() => setStage('bundled')}
+        className={`${dims} object-contain drop-shadow-sm shrink-0`}
+      />
+    );
+  }
+
+  if (stage === 'bundled') {
+    return (
+      <img
+        src="/assets/aistudio/Logo_GKI_Big_d5a1def2.png"
+        alt="Logo GKI di Tanah Papua"
         onError={() => setStage('svg')}
         className={`${dims} object-contain drop-shadow-sm shrink-0`}
       />
@@ -63,22 +83,14 @@ export const ChurchEmblem: React.FC<EmblemProps> = ({ logoUrl, size = 'md' }) =>
 
   return (
     <div
-      className={`${dims} rounded-full bg-[#C2410C] border border-[#D4AF37]/70 flex items-center justify-center shrink-0 shadow-sm`}
+      className={`${dims} rounded-full bg-[#FDE047] border-2 border-slate-900 flex items-center justify-center shrink-0 shadow-sm`}
       aria-label="Logo GKI di Tanah Papua"
     >
       <svg viewBox="0 0 80 80" className="w-[82%] h-[82%]" fill="none">
-        <circle cx="40" cy="40" r="35" stroke="#D4AF37" strokeWidth="2" strokeOpacity="0.9" />
-        <circle cx="40" cy="40" r="30.5" stroke="#D4AF37" strokeWidth="0.9" strokeOpacity="0.45" />
-        <rect x="37" y="13" width="6" height="36" rx="1.5" fill="#D4AF37" />
-        <rect x="25" y="23" width="30" height="6" rx="1.5" fill="#D4AF37" />
-        <path
-          d="M19 50 C26.5 47, 34 47.5, 40 51.5 C46 47.5, 53.5 47, 61 50 L61 62 C53.5 59.5, 46 60, 40 63.5 C34 60, 26.5 59.5, 19 62 Z"
-          fill="#F8FAFC"
-          stroke="#D4AF37"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        <line x1="40" y1="51.5" x2="40" y2="63.5" stroke="#C2410C" strokeWidth="1.5" />
+        <circle cx="40" cy="40" r="32" fill="#0284C7" stroke="#0F172A" strokeWidth="2" />
+        <rect x="37" y="14" width="6" height="34" fill="#FFFFFF" stroke="#64748B" strokeWidth="1" />
+        <rect x="26" y="23" width="28" height="6" fill="#FFFFFF" stroke="#64748B" strokeWidth="1" />
+        <path d="M16 51 C28 45, 52 46, 66 54 A30 30 0 0 1 16 51 Z" fill="#16A34A" />
       </svg>
     </div>
   );

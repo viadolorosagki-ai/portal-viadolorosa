@@ -12,7 +12,7 @@ export default defineConfig(() => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        includeAssets: ['Logo_GKI_Big.png', 'icon.svg', 'apple-touch-icon.png'],
         manifest: {
           id: '/',
           name: 'GKI Viadolorosa Malatiulus',
