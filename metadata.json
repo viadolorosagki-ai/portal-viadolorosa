@@ -1,0 +1,8 @@
+{
+  "name": "GKI Viadolorosa Malatiulus — Portal Jemaat",
+  "description": "Portal informasi ibadah, liturgi, kidung pujian, Alkitab, dan layanan administrasi Jemaat GKI Viadolorosa Malatiulus, Klasis Sorong.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

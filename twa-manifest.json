@@ -1,0 +1,40 @@
+{
+  "packageId": "id.my.viadolorosamalatiulus.database",
+  "host": "viadolorosamalatiulus.my.id",
+  "name": "Database GKI Viadolorosa Malatiulus",
+  "launcherName": "Viadolorosa",
+  "display": "standalone",
+  "themeColor": "#C2410C",
+  "themeColorDark": "#1A0F0A",
+  "navigationColor": "#FFF7ED",
+  "navigationColorDark": "#1A0F0A",
+  "navigationDividerColor": "#E5E7EB",
+  "navigationDividerColorDark": "#261810",
+  "backgroundColor": "#FFF7ED",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://viadolorosamalatiulus.my.id/pwa-512x512.png",
+  "maskableIconUrl": "https://viadolorosamalatiulus.my.id/pwa-maskable-512x512.png",
+  "monochromeIconUrl": "https://viadolorosamalatiulus.my.id/pwa-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android.keystore",
+    "alias": "viadolorosa-malatiulus"
+  },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://viadolorosamalatiulus.my.id/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://viadolorosamalatiulus.my.id/",
+  "minSdkVersion": 21,
+  "orientation": "portrait"
+}
