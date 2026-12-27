@@ -71,7 +71,7 @@ const DEFAULT_ADMIN_USERS: StoredAdminUser[] = [
   {
     username: 'multimedia',
     displayName: 'Tim Multimedia Gereja',
-    roleTitle: 'Admin Multimedia (Warta Suara & Galeri)',
+    roleTitle: 'Admin Multimedia (Khotbah, Renungan & Galeri)',
     role: 'multimedia',
     password: 'viadolorosa-multimedia',
   },

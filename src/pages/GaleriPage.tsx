@@ -94,7 +94,7 @@ export const GaleriPage: React.FC<GaleriPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#C2410C] dark:text-white">
-            Galeri & Dokumentasi Kegiatan Jemaat
+            Galeri
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
             Arsip foto, album kegiatan, dan video pelayanan GKI Viadolorosa Malatiulus yang dikurasi oleh Tim Multimedia.

@@ -14,7 +14,6 @@ import {
   Sparkles,
   Share2,
   Radio,
-  CreditCard,
 } from 'lucide-react';
 import { PageId, PortalState } from '../types';
 import { ChurchEmblem } from '../components/ChurchVisuals';
@@ -30,17 +29,17 @@ const SHORTCUT_ITEMS: {
   title: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
-  { id: 'liturgi', title: 'Tata Ibadah', icon: ScrollText },
   { id: 'jadwal', title: 'Jadwal Ibadah', icon: CalendarDays },
-  { id: 'warta', title: 'Warta Jemaat', icon: Newspaper },
-  { id: 'kidung', title: 'Kidung Pujian', icon: Music },
+  { id: 'liturgi', title: 'Tata Ibadah', icon: ScrollText },
   { id: 'alkitab', title: 'Alkitab', icon: BookOpen },
-  { id: 'suara', title: 'Warta Suara', icon: Radio },
-  { id: 'kuis', title: 'Kuis & Renungan', icon: Sparkles },
-  { id: 'keuangan', title: 'Persembahan', icon: CreditCard },
+  { id: 'kidung', title: 'Kidung Pujian', icon: Music },
   { id: 'layanan', title: 'Layanan Jemaat', icon: HeartHandshake },
-  { id: 'galeri', title: 'Galeri Foto', icon: Camera },
+  { id: 'warta', title: 'Warta Jemaat', icon: Newspaper },
+  { id: 'keuangan', title: 'Laporan Kas Jemaat', icon: Wallet },
   { id: 'statistik', title: 'Statistik', icon: BarChart3 },
+  { id: 'suara', title: 'Khotbah & Renungan', icon: Radio },
+  { id: 'galeri', title: 'Galeri', icon: Camera },
+  { id: 'kuis', title: 'Kuis & Renungan', icon: Sparkles },
   { id: 'profil', title: 'Profil & Kontak', icon: Church },
 ];
 

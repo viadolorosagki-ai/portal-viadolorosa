@@ -305,10 +305,10 @@ export function SuaraViadolorosaPage({
         <div className="relative z-10 space-y-2.5">
           <div className="inline-flex items-center gap-2 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 px-3 py-1 text-xs font-semibold text-[#F7E7CE]">
             <Radio className="w-3.5 h-3.5 text-[#D4AF37]" />
-            <span>Warta Suara Viadolorosa · Rekaman Khotbah Mingguan</span>
+            <span>GKI Viadolorosa Malatiulus · Rekaman Suara Mimbar</span>
           </div>
           <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight">
-            Pemutar Audio Khotbah & Renungan Suara
+            Khotbah & Renungan
           </h1>
           <p className="text-sm lg:text-base text-slate-200 max-w-2xl leading-relaxed">
             Dengarkan kembali firman Tuhan dari mimbar GKI Viadolorosa Malatiulus kapan saja. Ramah lansia, hemat kuota internet, dan dapat didengarkan di rumah maupun perjalanan.

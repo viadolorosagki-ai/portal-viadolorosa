@@ -159,7 +159,7 @@ export const AdminWartaSuaraPanel: React.FC<AdminWartaSuaraPanelProps> = ({
         <div>
           <h2 className="font-display text-lg font-bold text-[#C2410C] dark:text-white flex items-center gap-2">
             <Radio className="w-5 h-5" />
-            <span>Unggah Rekaman Khotbah Mingguan (Warta Suara CasaOS)</span>
+            <span>Unggah Rekaman Khotbah Mingguan (Khotbah & Renungan CasaOS)</span>
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             File audio langsung tersimpan di folder permanen server CasaOS (<code className="font-mono-num">/data/audio/</code>). Disarankan format <strong>.mp3</strong> (64–96 kbps) agar ringan & cepat diputar jemaat.
@@ -307,7 +307,7 @@ export const AdminWartaSuaraPanel: React.FC<AdminWartaSuaraPanelProps> = ({
           className="min-h-[42px] px-4 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] dark:bg-[#D4AF37] dark:text-[#0B1120] text-white text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
         >
           <Upload className="w-4 h-4" />
-          <span>{uploading ? 'Mengunggah ke CasaOS...' : 'Unggah & Terbitkan ke Warta Suara'}</span>
+          <span>{uploading ? 'Mengunggah ke CasaOS...' : 'Unggah & Terbitkan ke Khotbah & Renungan'}</span>
         </button>
       </form>
 
@@ -606,7 +606,7 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
             <div>
               <h2 className="font-display text-base font-bold text-[#C2410C] dark:text-white flex items-center gap-2">
                 <HardDrive className="w-4 h-4" />
-                <span>Penyimpanan Server CasaOS (Warta Suara & Galeri)</span>
+                <span>Penyimpanan Server CasaOS (Khotbah & Renungan & Galeri)</span>
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 Folder <code className="font-mono-num">semua foto</code> otomatis terhapus permanen setelah <strong>6 bulan (180 hari)</strong>, sedangkan folder <code className="font-mono-num">upload</code> & <code className="font-mono-num">audio</code> tersimpan permanen.
@@ -646,7 +646,7 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
               )}
             </div>
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800">
-              <p className="text-slate-500">Audio Warta Suara</p>
+              <p className="text-slate-500">Audio Khotbah & Renungan</p>
               <p className="text-sm font-bold font-mono-num text-slate-900 dark:text-white mt-0.5">
                 {formatBytes(storage.audioBytes)}
               </p>
@@ -959,7 +959,7 @@ export const AdminGalleryFoldersPanel: React.FC<AdminGalleryFoldersPanelProps> =
                     2. Sub-Folder: <span className="text-emerald-700 dark:text-emerald-400">{activeFolder.folderName} / upload</span> (Permanen di Galeri Jemaat)
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Seluruh file di folder <strong>upload</strong> aman permanen dan tampil langsung di menu <strong>Galeri Foto</strong> jemaat.
+                    Seluruh file di folder <strong>upload</strong> aman permanen dan tampil langsung di menu <strong>Galeri</strong> jemaat.
                   </p>
                 </div>
 

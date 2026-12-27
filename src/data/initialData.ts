@@ -406,7 +406,7 @@ export const INITIAL_PORTAL_STATE: PortalState = {
     {
       username: 'multimedia',
       displayName: 'Tim Multimedia Gereja',
-      roleTitle: 'Admin Multimedia (Warta Suara & Galeri)',
+      roleTitle: 'Admin Multimedia (Khotbah, Renungan & Galeri)',
       role: 'multimedia',
       password: 'viadolorosa-multimedia',
     },

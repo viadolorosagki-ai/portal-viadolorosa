@@ -57,7 +57,7 @@ export const KeuanganPage: React.FC<KeuanganPageProps> = ({
   bankAccounts = DEFAULT_BANK_ACCOUNTS,
   whatsappSecretariat = '6282355337793',
 }) => {
-  const [activeTab, setActiveTab] = useState<'persembahan' | 'laporan'>('persembahan');
+  const [activeTab, setActiveTab] = useState<'laporan' | 'persembahan'>('laporan');
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   // Form Konfirmasi Persembahan Digital
@@ -97,7 +97,7 @@ export const KeuanganPage: React.FC<KeuanganPageProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#C2410C] dark:text-white">
-            Keuangan & Persembahan Digital
+            Laporan Kas Jemaat & Persembahan
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
             GKI Viadolorosa Malatiulus (Klasis Sorong) · Melayani dengan sukacita dan transparansi akuntabel.
@@ -106,6 +106,18 @@ export const KeuanganPage: React.FC<KeuanganPageProps> = ({
 
         {/* Tab Toggle */}
         <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 self-start">
+          <button
+            type="button"
+            onClick={() => setActiveTab('laporan')}
+            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
+              activeTab === 'laporan'
+                ? 'bg-[#C2410C] text-white dark:bg-[#D4AF37] dark:text-[#0B1120] shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Wallet className="w-4 h-4" />
+            <span>Laporan Kas Jemaat</span>
+          </button>
           <button
             type="button"
             onClick={() => setActiveTab('persembahan')}
@@ -117,18 +129,6 @@ export const KeuanganPage: React.FC<KeuanganPageProps> = ({
           >
             <CreditCard className="w-4 h-4" />
             <span>Persembahan Digital</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('laporan')}
-            className={`min-h-[40px] px-4 rounded-xl text-xs font-semibold flex items-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'laporan'
-                ? 'bg-[#C2410C] text-white dark:bg-[#D4AF37] dark:text-[#0B1120] shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Wallet className="w-4 h-4" />
-            <span>Laporan Kas & Kas Jemaat</span>
           </button>
         </div>
       </div>
