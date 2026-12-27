@@ -274,6 +274,7 @@ export interface MajelisMember {
   id: string;
   name: string;
   position: string;
+  photoUrl?: string;
 }
 
 export interface ChurchProfileData {

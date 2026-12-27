@@ -669,7 +669,6 @@ export default function App() {
             {activePage === 'profil' && (
               <ProfilPage
                 profile={state.profile}
-                gallery={mergedGallery}
                 onNavigate={handleNavigate}
               />
             )}

@@ -1,40 +1,17 @@
-import React, { useState } from 'react';
-import {
-  Check,
-  Copy,
-  CreditCard,
-  Lock,
-  Mail,
-  MapPin,
-  Phone,
-  Users,
-} from 'lucide-react';
-import { ChurchProfileData, GalleryItem, PageId } from '../types';
-import { ChurchEmblem, GalleryCardMedia } from '../components/ChurchVisuals';
+import React from 'react';
+import { Lock, Mail, MapPin, Phone, Users } from 'lucide-react';
+import { ChurchProfileData, PageId } from '../types';
+import { ChurchEmblem, MajelisPhoto } from '../components/ChurchVisuals';
 
 interface ProfilPageProps {
   profile: ChurchProfileData;
-  gallery: GalleryItem[];
   onNavigate: (page: PageId) => void;
 }
 
 export const ProfilPage: React.FC<ProfilPageProps> = ({
   profile,
-  gallery,
   onNavigate,
 }) => {
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const handleCopyAccount = async (id: string, accountNumber: string) => {
-    try {
-      await navigator.clipboard.writeText(accountNumber);
-      setCopiedId(id);
-      setTimeout(() => setCopiedId(null), 2000);
-    } catch {
-      // ignore clipboard errors
-    }
-  };
-
   const embedUrl = `https://www.google.com/maps?q=${encodeURIComponent(
     profile.mapsEmbedQuery
   )}&output=embed`;
@@ -52,7 +29,7 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
             <h1 className="font-display text-2xl sm:text-3xl font-bold mt-1">
               Profil & Kontak {profile.churchName}
             </h1>
-            <p className="text-xs sm:text-sm text-slate-300 mt-1.5 flex items-center gap-1.5">
+            <p className="text-xs sm:text-sm text-orange-100 mt-1.5 flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-[#E5A93C] shrink-0" />
               <span>{profile.address}</span>
             </p>
@@ -69,116 +46,45 @@ export const ProfilPage: React.FC<ProfilPageProps> = ({
         </button>
       </section>
 
-      {/* Sejarah & Majelis */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-7 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-          <h2 className="font-display text-xl font-bold text-[#C2410C] dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800">
-            Sejarah Singkat Jemaat
-          </h2>
-          <div className="space-y-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-            {profile.historyParagraphs.map((p, idx) => (
-              <p key={idx}>{p}</p>
-            ))}
-          </div>
-        </section>
+      {/* Sejarah Singkat Jemaat */}
+      <section className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+        <h2 className="font-display text-xl font-bold text-[#C2410C] dark:text-white pb-3 border-b border-slate-100 dark:border-slate-800">
+          Sejarah Singkat Jemaat
+        </h2>
+        <div className="space-y-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+          {profile.historyParagraphs.map((p, idx) => (
+            <p key={idx}>{p}</p>
+          ))}
+        </div>
+      </section>
 
-        <section className="lg:col-span-5 rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+      {/* Struktur Majelis Jemaat dengan Foto */}
+      <section className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-[#D4AF37]" />
             <h2 className="font-display text-xl font-bold text-[#C2410C] dark:text-white">
               Struktur Majelis Jemaat
             </h2>
           </div>
-          <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {profile.majelis.map((m) => (
-              <div key={m.id} className="py-2.5 first:pt-0 last:pb-0">
-                <p className="text-sm font-semibold text-slate-900 dark:text-white">{m.name}</p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">{m.position}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      {/* Rekening Persembahan */}
-      <section className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-        <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-          <CreditCard className="w-5 h-5 text-[#C2410C] dark:text-[#E5A93C]" />
-          <h2 className="font-display text-xl font-bold text-[#C2410C] dark:text-white">
-            Informasi Rekening Persembahan Jemaat
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {profile.bankAccounts.map((acc) => (
-            <div
-              key={acc.id}
-              className="rounded-xl bg-slate-50 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4"
-            >
-              <div>
-                <p className="text-xs font-semibold text-[#C2410C] dark:text-[#E5A93C]">
-                  {acc.bankName}
-                </p>
-                <p className="font-mono-num text-xl font-bold text-slate-900 dark:text-white mt-1">
-                  {acc.accountNumber}
-                </p>
-                <p className="text-xs font-medium text-slate-700 dark:text-slate-300 mt-1">
-                  a.n. {acc.accountHolder}
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">{acc.purpose}</p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleCopyAccount(acc.id, acc.accountNumber)}
-                className="min-h-[42px] px-4 rounded-xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-700 hover:border-[#C2410C] dark:hover:border-[#D4AF37] text-xs font-semibold text-slate-800 dark:text-slate-100 flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                {copiedId === acc.id ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                    <span className="text-emerald-700 dark:text-emerald-400">
-                      No. Rekening Disalin
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    <span>Salin No. Rekening</span>
-                  </>
-                )}
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Galeri Kegiatan Jemaat */}
-      <section className="space-y-4">
-        <div className="flex items-baseline justify-between">
-          <h2 className="font-display text-xl font-bold text-[#C2410C] dark:text-white">
-            Galeri Kegiatan Jemaat
-          </h2>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            Dokumentasi Arsip Google Drive Jemaat
+            {profile.majelis.length} Pelayan Majelis
           </span>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {gallery.map((g) => (
+          {profile.majelis.map((m) => (
             <article
-              key={g.id}
-              className="rounded-2xl bg-white dark:bg-[#1E293B] border border-slate-200 dark:border-slate-800 overflow-hidden"
+              key={m.id}
+              className="rounded-2xl bg-slate-50/80 dark:bg-[#0B1120] border border-slate-200 dark:border-slate-800 p-5 flex flex-col items-center text-center gap-3 hover:border-[#C2410C]/40 dark:hover:border-[#D4AF37]/50 transition-colors"
             >
-              <GalleryCardMedia imageUrl={g.imageUrl} title={g.title} category={g.category} />
-              <div className="p-4 space-y-1.5">
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {g.category} · {g.dateLabel}
-                </p>
-                <h3 className="font-display font-bold text-base text-slate-900 dark:text-white">
-                  {g.title}
+              <MajelisPhoto photoUrl={m.photoUrl} name={m.name} size="lg" />
+              <div className="space-y-1">
+                <h3 className="font-display text-base font-bold text-slate-900 dark:text-white leading-snug">
+                  {m.name}
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {g.caption}
+                <p className="text-xs font-medium text-[#C2410C] dark:text-[#E5A93C]">
+                  {m.position}
                 </p>
               </div>
             </article>

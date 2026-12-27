@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Camera } from 'lucide-react';
+import { Camera, User } from 'lucide-react';
 
 interface EmblemProps {
   logoUrl?: string;
@@ -139,3 +139,65 @@ export const GalleryCardMedia: React.FC<GalleryImageProps> = ({ imageUrl, title,
     </div>
   );
 };
+
+interface MajelisPhotoProps {
+  photoUrl?: string;
+  name: string;
+  size?: 'sm' | 'md' | 'lg';
+}
+
+function getMemberInitials(name: string): string {
+  const cleaned = name
+    .replace(/^(Pdt\.|Pnt\.|Sym\.|Dkn\.|Bpk\.|Ibu|Sdr\.)\s*/i, '')
+    .replace(/,.*$/, '')
+    .trim();
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'MJ';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+export const MajelisPhoto: React.FC<MajelisPhotoProps> = ({
+  photoUrl,
+  name,
+  size = 'lg',
+}) => {
+  const [failed, setFailed] = useState(false);
+  const resolvedUrl = normalizeDriveImageUrl(photoUrl);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [resolvedUrl]);
+
+  const sizeClass =
+    size === 'sm'
+      ? 'w-12 h-12 rounded-xl'
+      : size === 'md'
+      ? 'w-16 h-16 rounded-2xl'
+      : 'w-24 h-24 sm:w-28 sm:h-28 rounded-2xl';
+
+  if (resolvedUrl && !failed) {
+    return (
+      <img
+        src={resolvedUrl}
+        alt={`Foto ${name}`}
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+        className={`${sizeClass} object-cover object-top shrink-0 border-2 border-[#D4AF37]/40 bg-slate-100 dark:bg-slate-800 shadow-xs`}
+      />
+    );
+  }
+
+  return (
+    <div
+      aria-label={`Foto ${name} belum tersedia`}
+      className={`${sizeClass} shrink-0 border border-[#D4AF37]/35 bg-gradient-to-br from-orange-50 to-amber-100/70 dark:from-[#0B1120] dark:to-slate-800 text-[#C2410C] dark:text-[#E5A93C] flex flex-col items-center justify-center gap-0.5 select-none`}
+    >
+      <User className={size === 'sm' ? 'w-4 h-4 opacity-80' : size === 'md' ? 'w-5 h-5 opacity-80' : 'w-7 h-7 opacity-80'} />
+      <span className={size === 'sm' ? 'text-[10px] font-bold leading-none' : 'text-xs font-bold tracking-wide leading-none'}>
+        {getMemberInitials(name)}
+      </span>
+    </div>
+  );
+};
+

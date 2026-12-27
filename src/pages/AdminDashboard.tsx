@@ -20,6 +20,7 @@ import {
   ShieldCheck,
   Trash2,
   Trophy,
+  Users,
   Wallet,
 } from 'lucide-react';
 import {
@@ -53,6 +54,7 @@ import {
   AdminGalleryFoldersPanel,
   AdminWartaSuaraPanel,
 } from '../components/AdminMultimediaPanels';
+import { AdminMajelisPanel } from '../components/AdminMajelisPanel';
 import {
   loginAdminOnServer,
   setMediaAdminToken,
@@ -69,6 +71,7 @@ export type AdminTab =
   | 'kuis'
   | 'keuangan'
   | 'statistik'
+  | 'majelis'
   | 'sync'
   | 'akun';
 
@@ -109,7 +112,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [feedbackMsg, setFeedbackMsg] = useState('');
 
   React.useEffect(() => {
-    const superOnlyTabs: AdminTab[] = ['keuangan', 'statistik', 'sync', 'akun'];
+    const superOnlyTabs: AdminTab[] = ['keuangan', 'statistik', 'majelis', 'sync', 'akun'];
     const multimediaTabs: AdminTab[] = ['galeri', 'suara'];
     if (currentUser?.role === 'multimedia') {
       setActiveTab(multimediaTabs.includes(initialTab) ? initialTab : 'galeri');
@@ -335,6 +338,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     { id: 'kuis', label: 'Kuis & Peringkat', icon: Trophy },
     { id: 'keuangan', label: 'Laporan Kas Jemaat', icon: Wallet, superOnly: true },
     { id: 'statistik', label: 'Data Statistik', icon: BarChart3, superOnly: true },
+    { id: 'majelis', label: 'Struktur Majelis', icon: Users, superOnly: true },
     { id: 'sync', label: 'Sync Sheets & Drive', icon: CloudCog, superOnly: true },
     { id: 'akun', label: 'Manajemen Akun', icon: KeyRound, superOnly: true },
   ];
@@ -2328,6 +2332,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
             </div>
+          )}
+          {/* SUPERUSER ONLY: STRUKTUR MAJELIS & FOTO */}
+          {activeTab === 'majelis' && isSuperUser && (
+            <AdminMajelisPanel
+              majelis={state.profile.majelis}
+              onChangeMajelis={(nextMajelis) =>
+                onUpdateState(
+                  (prev) => ({
+                    ...prev,
+                    profile: { ...prev.profile, majelis: nextMajelis },
+                  }),
+                  undefined
+                )
+              }
+              onNotify={notify}
+            />
           )}
         </section>
       </div>
